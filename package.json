@@ -59,7 +59,7 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.72.0",
     "verdaccio": "^6.11.1",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vite-plugin-dts": "~4.5.4",
     "vitest": "4.1.12",
     "zod": "4.6.7"
