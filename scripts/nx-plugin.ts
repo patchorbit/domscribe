@@ -1,4 +1,4 @@
-import type { CreateNodesV2, CreateNodesResultV2 } from '@nx/devkit';
+import type { CreateNodes, CreateNodesResult } from '@nx/devkit';
 import { readFileSync } from 'node:fs';
 
 interface ProjectJson {
@@ -13,10 +13,10 @@ const EXCLUDED_PROJECTS = new Set(['domscribe-test-fixtures']);
  * Adds `sync-dist` and `clean` targets to all publishable library projects.
  * These targets call the per-project scripts in scripts/.
  */
-export const createNodesV2: CreateNodesV2 = [
+export const createNodesV2: CreateNodes = [
   'packages/*/project.json',
   async (configFiles, _options, context) => {
-    const result: CreateNodesResultV2 = [];
+    const result: CreateNodesResult = [];
 
     for (const configFile of configFiles) {
       const fullPath = `${context.workspaceRoot}/${configFile}`;

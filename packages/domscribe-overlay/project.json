@@ -18,24 +18,6 @@
         "assets": ["packages/domscribe-overlay/*.md"]
       }
     },
-    "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
-      "options": {
-        "eslintConfig": "eslint.config.mjs",
-        "lintFilePatterns": [
-          "packages/domscribe-overlay/**/*.ts",
-          "packages/domscribe-overlay/**/*.tsx"
-        ]
-      }
-    },
-    "test": {
-      "executor": "@nx/vitest:test",
-      "outputs": ["{projectRoot}/test-output"],
-      "options": {
-        "config": "packages/domscribe-overlay/vite.config.ts"
-      }
-    },
     "typecheck": {
       "executor": "nx:noop"
     },

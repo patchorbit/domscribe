@@ -1,6 +1,6 @@
 import type {
-  CreateNodesV2,
-  CreateNodesResultV2,
+  CreateNodes,
+  CreateNodesResult,
   TargetConfiguration,
 } from '@nx/devkit';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -45,7 +45,7 @@ function findFixtureJsonFiles(dir: string): string[] {
 
 // Trigger on the project.json of domscribe-test-fixtures, since fixture.json
 // files are nxignored and won't match a glob pattern.
-export const createNodes: CreateNodesV2 = [
+export const createNodes: CreateNodes = [
   `${PROJECT_ROOT}/project.json`,
   async (_configFiles, _options, context) => {
     const fixturesDir = join(context.workspaceRoot, PROJECT_ROOT, 'fixtures');
@@ -128,7 +128,7 @@ export const createNodes: CreateNodesV2 = [
       },
     };
 
-    const result: CreateNodesResultV2 = [
+    const result: CreateNodesResult = [
       [
         `${PROJECT_ROOT}/project.json`,
         {

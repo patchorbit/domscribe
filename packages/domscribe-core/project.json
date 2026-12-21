@@ -18,24 +18,6 @@
         "assets": ["packages/domscribe-core/*.md"]
       }
     },
-    "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
-      "options": {
-        "eslintConfig": "eslint.config.mjs",
-        "lintFilePatterns": [
-          "packages/domscribe-core/**/*.ts",
-          "packages/domscribe-core/**/*.tsx"
-        ]
-      }
-    },
-    "test": {
-      "executor": "@nx/vitest:test",
-      "outputs": ["{projectRoot}/test-output"],
-      "options": {
-        "config": "packages/domscribe-core/vite.config.ts"
-      }
-    },
     "typecheck": {
       "executor": "nx:noop"
     },
