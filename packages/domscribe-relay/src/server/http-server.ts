@@ -40,6 +40,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { RELAY_VERSION } from '../version.js';
+import { createRequestGuard } from './request-guard.js';
 
 /**
  * Options for creating the relay server
@@ -57,6 +58,8 @@ interface RelayServerOptions {
   nonce: string;
   /** Max request body size in bytes (default: 10MB) */
   bodyLimit?: number;
+  /** Browser origins allowed in addition to this machine's own */
+  allowedOrigins?: readonly string[];
 }
 
 /**
@@ -90,6 +93,7 @@ export async function createRelayServer(
     debug = false,
     nonce,
     bodyLimit = DEFAULT_CONFIG.RELAY_BODY_LIMIT,
+    allowedOrigins,
   } = options;
 
   // Track server start time for uptime calculation
@@ -122,9 +126,31 @@ export async function createRelayServer(
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // Register CORS plugin
+  // Refuse foreign web pages before any handler, CORS reply or WS upgrade runs
+  const guard = createRequestGuard({ host, allowedOrigins });
+  app.addHook('onRequest', async (request, reply) => {
+    const { origin, host: hostHeader } = request.headers;
+    if (
+      guard.isAllowedHost(hostHeader) &&
+      (origin === undefined || guard.isAllowedOrigin(origin))
+    ) {
+      return;
+    }
+    if (request.headers.upgrade) {
+      // Node no longer manages an upgraded socket, so an open one would
+      // otherwise outlive the refusal and block shutdown.
+      reply.raw.once('finish', () => request.raw.socket.end());
+    }
+    return reply.status(HTTP_STATUS.FORBIDDEN).send({
+      error:
+        'Origin or host not allowed. Add it to the relay allowedOrigins option.',
+      code: DomscribeErrorCode.DS_INVALID_INPUT,
+    });
+  });
+
+  // Register CORS plugin (origins are already restricted by the guard above)
   await app.register(cors, {
-    origin: true, // Allow all origins in dev
+    origin: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 

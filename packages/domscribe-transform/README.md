@@ -26,12 +26,15 @@ Vite 8 compatibility requires Domscribe 0.7.0 or later; npm 0.6.1 declares Vite 
 
 These options apply to the `relay` field across all bundler plugins.
 
-| Option      | Type      | Default           | Description                                              |
-| ----------- | --------- | ----------------- | -------------------------------------------------------- |
-| `autoStart` | `boolean` | `true`            | Auto-start the relay daemon if not running               |
-| `port`      | `number`  | `0` (dynamic)     | Relay server port (only used when starting)              |
-| `host`      | `string`  | `'127.0.0.1'`     | Relay server host (only used when starting)              |
-| `bodyLimit` | `number`  | `10485760` (10MB) | Max request body size in bytes (only used when starting) |
+| Option           | Type       | Default           | Description                                                                                           |
+| ---------------- | ---------- | ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `autoStart`      | `boolean`  | `true`            | Auto-start the relay daemon if not running                                                            |
+| `port`           | `number`   | `0` (dynamic)     | Relay server port (only used when starting)                                                           |
+| `host`           | `string`   | `'127.0.0.1'`     | Relay server host (only used when starting)                                                           |
+| `bodyLimit`      | `number`   | `10485760` (10MB) | Max request body size in bytes (only used when starting)                                              |
+| `allowedOrigins` | `string[]` | `[]`              | Extra browser origins that may use the relay, e.g. `http://myapp.test:3000` (only used when starting) |
+
+The relay accepts browser requests only from `localhost`, loopback addresses, this machine's own network addresses and `allowedOrigins`. If you open your app through a custom hostname, tunnel or container hostname, add that origin. Options apply when the relay starts, so run `npx domscribe stop` and restart your dev server after changing them. When your coding agent may start the relay first, set `DS_RELAY_ALLOWED_ORIGINS` (comma-separated) in its environment too.
 
 ### Shared Options — Overlay
 

@@ -27,6 +27,9 @@ async function main(): Promise<void> {
   const bodyLimit = process.env.DS_RELAY_BODY_LIMIT
     ? parseInt(process.env.DS_RELAY_BODY_LIMIT, 10)
     : undefined;
+  const allowedOrigins = process.env.DS_RELAY_ALLOWED_ORIGINS?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   const debug = process.env.DS_DEBUG === '1' || process.env.DS_DEBUG === 'true';
 
   const nonce = randomUUID();
@@ -41,6 +44,7 @@ async function main(): Promise<void> {
     nonce,
     debug,
     bodyLimit,
+    allowedOrigins,
   });
 
   const { port: assignedPort, host: assignedHost } = await relayServer.start();

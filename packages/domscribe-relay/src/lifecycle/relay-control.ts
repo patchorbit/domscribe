@@ -30,6 +30,8 @@ export interface RelayEnsureOptions {
   host?: string;
   /** Max request body size in bytes (only if starting). Default: 10MB */
   bodyLimit?: number;
+  /** Extra browser origins to accept (only if starting) */
+  allowedOrigins?: string[];
 }
 
 export interface RelayStatus {
@@ -65,7 +67,12 @@ export class RelayControl {
   async ensureRunning(
     options: RelayEnsureOptions = {},
   ): Promise<{ host: string; port: number }> {
-    const { host: requestedHost, port: requestedPort, bodyLimit } = options;
+    const {
+      host: requestedHost,
+      port: requestedPort,
+      bodyLimit,
+      allowedOrigins,
+    } = options;
 
     const running = await this.validateAndClear();
 
@@ -80,6 +87,7 @@ export class RelayControl {
       port: requestedPort,
       host: requestedHost,
       bodyLimit,
+      allowedOrigins,
     });
 
     if (!child.pid) {
@@ -129,11 +137,13 @@ export class RelayControl {
     port,
     host,
     bodyLimit,
+    allowedOrigins,
     detached = true,
   }: {
     port?: number;
     host?: string;
     bodyLimit?: number;
+    allowedOrigins?: string[];
     detached?: boolean;
   }): ChildProcess {
     const processEntry = resolveProcessEntryPath();
@@ -154,6 +164,10 @@ export class RelayControl {
 
     if (bodyLimit && bodyLimit > 0) {
       env.DS_RELAY_BODY_LIMIT = String(bodyLimit);
+    }
+
+    if (allowedOrigins?.length) {
+      env.DS_RELAY_ALLOWED_ORIGINS = allowedOrigins.join(',');
     }
 
     const child = spawn(process.execPath, [processEntry], {

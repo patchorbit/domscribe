@@ -233,6 +233,7 @@ export function domscribe(options: VitePluginOptions = {}): Plugin {
               port: relayOptions.port,
               host: relayOptions.host,
               bodyLimit: relayOptions.bodyLimit,
+              allowedOrigins: relayOptions.allowedOrigins,
             });
 
           relayPort = assignedPort;

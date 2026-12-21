@@ -199,7 +199,12 @@ describe('RelayControl', () => {
     it('should call child_process.spawn with correct arguments', () => {
       const control = new RelayControl('/test/workspace', { debug: true });
 
-      control.spawn({ port: 8080, host: '0.0.0.0', bodyLimit: 5242880 });
+      control.spawn({
+        port: 8080,
+        host: '0.0.0.0',
+        bodyLimit: 5242880,
+        allowedOrigins: ['http://a.test', 'http://b.test:3000'],
+      });
 
       expect(spawn).toHaveBeenCalledWith(
         process.execPath,
@@ -212,6 +217,7 @@ describe('RelayControl', () => {
             DS_WORKSPACE_ROOT: '/test/workspace',
             DS_RELAY_PORT: '8080',
             DS_RELAY_HOST: '0.0.0.0',
+            DS_RELAY_ALLOWED_ORIGINS: 'http://a.test,http://b.test:3000',
             DS_RELAY_BODY_LIMIT: '5242880',
             DS_DEBUG: '1',
           }),
