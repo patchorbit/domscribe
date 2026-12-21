@@ -80,8 +80,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Chromium
         timeout-minutes: 5
         run: pnpm exec playwright install --with-deps chromium
@@ -147,7 +151,7 @@ jobs:
       matrix:
         package-manager: [npm, pnpm]
         framework: [react, vue]
-        vite: ['5.4.21', '7.3.7', '8.3.5']
+        vite: ['5.4.21', '7.3.8', '8.3.5']
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -175,7 +179,7 @@ jobs:
           - id: react-npm-vite7
             framework: react
             package-manager: npm
-            version-args: '--vite-version=7.3.7 --schema-peer --issue-handoff'
+            version-args: '--vite-version=7.3.8 --schema-peer --issue-handoff'
           - id: react-pnpm-vite5
             framework: react
             package-manager: pnpm
@@ -183,7 +187,7 @@ jobs:
           - id: vue-npm-vite7
             framework: vue
             package-manager: npm
-            version-args: '--vite-version=7.3.7'
+            version-args: '--vite-version=7.3.8'
           - id: vue-pnpm-vite5
             framework: vue
             package-manager: pnpm
@@ -207,7 +211,7 @@ jobs:
           - id: next16-pnpm-turbopack
             framework: next
             package-manager: pnpm
-            version-args: '--framework-version=16.4.3 --scope=table'
+            version-args: '--framework-version=16.4.5 --scope=table'
           - id: nuxt3-npm
             framework: nuxt
             package-manager: npm
@@ -215,7 +219,7 @@ jobs:
           - id: nuxt4-pnpm
             framework: nuxt
             package-manager: pnpm
-            version-args: '--framework-version=4.6.2'
+            version-args: '--framework-version=4.6.4'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -232,8 +236,12 @@ jobs:
       # Preserve package sources, signatures and Azure as a final fallback.
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Chromium
         timeout-minutes: 5
         run: pnpm --filter @domscribe/test-fixtures exec playwright install --with-deps chromium
@@ -341,8 +349,12 @@ jobs:
 
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Playwright browsers
         timeout-minutes: 5
         run: pnpm --filter @domscribe/test-fixtures exec playwright install --with-deps chromium

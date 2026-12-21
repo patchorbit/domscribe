@@ -40,7 +40,7 @@ jobs:
           for manager in npm pnpm; do
             for framework in react vue; do
               node scripts/check-packed-vite.mjs "$manager" "$framework" 5.4.21
-              node scripts/check-packed-vite.mjs "$manager" "$framework" 7.3.7
+              node scripts/check-packed-vite.mjs "$manager" "$framework" 7.3.8
             done
           done
 
