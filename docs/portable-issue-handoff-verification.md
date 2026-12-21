@@ -2,7 +2,7 @@
 
 The hypothesis is that a useful UI bug handoff preserves the selected instance, source anchor, expected/observed behavior and setup requirements across people and sessions. This slice removes manual annotation JSON/path rewriting. It does not establish demand or an advantage over a complete browser/source agent.
 
-The `issue export` and `issue inspect` commands are source/local-build features, absent from published npm 0.7.0. See [the usage guide](./portable-issue-handoff.md).
+The `issue export` and `issue inspect` commands require Domscribe 0.8.0 or later. The checks below used local builds before that release. See [the usage guide](./portable-issue-handoff.md).
 
 ## Fresh acceptance
 

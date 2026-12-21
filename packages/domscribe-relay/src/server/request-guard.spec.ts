@@ -18,6 +18,7 @@ describe('createRequestGuard', () => {
     'http://app.localhost:3000',
     'http://127.0.0.1:3000',
     'http://[::1]:3000',
+    'http://0.0.0.0:3000',
     'http://myapp.test:3000',
     'tauri://localhost',
   ])('should allow origin %s', (origin) => {

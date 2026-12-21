@@ -83,7 +83,13 @@
     "libsDir": "packages"
   },
   "release": {
-    "projects": ["*", "!domscribe-test-fixtures"],
+    "projects": [
+      "*",
+      "!domscribe-test-fixtures",
+      "!@domscribe/styling-fixture-*",
+      "!domscribe-cloud-replay-smoke",
+      "!domscribe-pr-investigation-pilot"
+    ],
     "version": {
       "git": {
         "commit": false,

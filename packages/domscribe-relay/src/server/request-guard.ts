@@ -81,6 +81,9 @@ function isLoopback(hostname: string): boolean {
     hostname === 'localhost' ||
     hostname.endsWith('.localhost') ||
     hostname === '::1' ||
+    // Unspecified addresses, as printed by dev servers bound to all interfaces
+    hostname === '0.0.0.0' ||
+    hostname === '::' ||
     (isIP(hostname) === 4 && hostname.startsWith('127.'))
   );
 }
