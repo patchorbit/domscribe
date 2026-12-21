@@ -28,9 +28,13 @@ Use the domscribe.annotation.process tool to claim the next annotation.
 If an annotation is found:
 1. Read the userIntent and sourceLocation
 2. Navigate to the source file and understand the context
-3. Implement the requested change
-4. Use domscribe.annotation.respond to store your response
-5. Use domscribe.annotation.updateStatus to mark it as 'processed'
+3. Recommended for visual changes: before editing, call domscribe.verify.baseline with the element's dataDs as entryId
+4. Implement the requested change
+5. Use domscribe.annotation.respond to store your response
+6. If you captured a baseline, call domscribe.verify.afterEdit with the baselineId and annotationId, and revisit the edit unless the verdict is match
+7. Use domscribe.annotation.updateStatus to mark it as 'processed'
+
+Verification is recommended, not required. If no browser is connected, skip it and complete the lifecycle.
 
 If no annotation is found, inform the user that the queue is empty.`,
         },

@@ -43,6 +43,7 @@ export class AnnotationsRespondTool implements McpToolDefinition<
   description =
     "Store the agent's response to an annotation including explanation message and code patches. " +
     'Use after implementing changes to record what was done so users can review in the overlay. ' +
+    'If you captured a domscribe.verify.baseline before editing, call domscribe.verify.afterEdit next to confirm the edit reached the page (recommended, not required). ' +
     'IMPORTANT: After calling this, you MUST call domscribe.annotation.updateStatus with status "processed" (or "failed") to complete the lifecycle.';
   inputSchema = AnnotationsRespondToolInputSchema;
   outputSchema = AnnotationsRespondToolOutputSchema;
