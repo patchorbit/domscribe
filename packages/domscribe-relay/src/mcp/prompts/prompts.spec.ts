@@ -25,6 +25,9 @@ describe('ProcessNextPrompt', () => {
     expect(messages[0].content.text).toContain(
       'domscribe.annotation.updateStatus',
     );
+    expect(messages[0].content.text).toContain('domscribe.verify.baseline');
+    expect(messages[0].content.text).toContain('domscribe.verify.afterEdit');
+    expect(messages[0].content.text).toContain('recommended, not required');
   });
 });
 

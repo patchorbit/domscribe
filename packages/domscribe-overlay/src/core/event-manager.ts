@@ -226,6 +226,13 @@ export class EventManager {
       this.store.toggleSidebar();
     }
 
+    // Ctrl+Shift+E to enter capture mode
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      this.enableCapture();
+      this.store.enterCaptureMode();
+    }
+
     // ESC to collapse (when not in capture mode)
     if (
       e.key === 'Escape' &&

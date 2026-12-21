@@ -195,6 +195,7 @@ export class DomscribeWebpackPlugin {
           port: relayOptions.port,
           host: relayOptions.host,
           bodyLimit: relayOptions.bodyLimit,
+          allowedOrigins: relayOptions.allowedOrigins,
         });
 
       this.relayPort = assignedPort;

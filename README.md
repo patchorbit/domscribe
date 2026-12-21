@@ -367,9 +367,9 @@ Then add this MCP config to your agent:
 
 **1. Inject.** The bundler plugin parses each source file, injects HMR-stable `data-ds` IDs via xxhash64, and records each mapping in `.domscribe/manifest.jsonl`.
 
-**2. Capture.** Framework adapters (React fiber walking, Vue VNode inspection) extract live props, state, and component metadata. The overlay UI lets you click any element and see its full context.
+**2. Capture.** Framework adapters (React fiber walking, Vue VNode inspection) extract live props, state, and component metadata. The overlay UI lets you click any element and see its full context. Press `Ctrl+Shift+E` to start capturing from anywhere on the page, or `Ctrl+Shift+D` to toggle the overlay.
 
-**3. Relay.** A localhost Fastify daemon connects the browser and your agent via REST, WebSocket, and MCP stdio. A file lock prevents duplicate instances across dev server restarts.
+**3. Relay.** A localhost Fastify daemon connects the browser and your agent via REST, WebSocket, and MCP stdio. A file lock prevents duplicate instances across dev server restarts. The relay accepts browser requests only from localhost and this machine's own addresses; add custom hostnames with [`relay.allowedOrigins`](./packages/domscribe-transform/README.md#shared-options--relay).
 
 **4. Agent.** Your coding agent connects via MCP to **query by source** (see what any line looks like live) or **process annotations** (claim, implement, and respond to UI change requests).
 

@@ -7,6 +7,7 @@ interface ServeCommandOptions {
   port?: string;
   host?: string;
   bodyLimit?: string;
+  allowedOrigin?: string[];
   debug: boolean;
 }
 
@@ -18,6 +19,10 @@ export const ServeCommand = new Command('serve')
   .option(
     '--body-limit <bytes>',
     'Max request body size in bytes (default: 10MB)',
+  )
+  .option(
+    '--allowed-origin <origins...>',
+    'Extra browser origins to accept, e.g. http://myapp.test:3000',
   )
   .option('--debug', 'Enable debug logging')
   .action(async (options: ServeCommandOptions) => {
@@ -40,7 +45,7 @@ async function serve(options: ServeCommandOptions) {
   const bodyLimit = options.bodyLimit
     ? parseInt(options.bodyLimit, 10)
     : undefined;
-  const { host, debug, daemon } = options;
+  const { host, debug, daemon, allowedOrigin: allowedOrigins } = options;
 
   const relayControl = new RelayControl(workspaceRoot, { debug });
 
@@ -49,6 +54,7 @@ async function serve(options: ServeCommandOptions) {
       port,
       host,
       bodyLimit,
+      allowedOrigins,
     });
 
     console.log(`[domscribe-cli] Relay daemon started on port ${assignedPort}`);
@@ -72,6 +78,7 @@ async function serve(options: ServeCommandOptions) {
     port,
     host,
     bodyLimit,
+    allowedOrigins,
     detached: false,
   });
 

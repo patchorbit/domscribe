@@ -82,6 +82,7 @@ export async function initOverlay(options?: OverlayOptions): Promise<void> {
     console.log('[domscribe-overlay] Initialized successfully');
     console.log('[domscribe-overlay] Keyboard shortcuts:');
     console.log('  Ctrl+Shift+D - Toggle overlay');
+    console.log('  Ctrl+Shift+E - Capture element');
     console.log('  ESC - Cancel capture / Collapse sidebar');
   }
 }

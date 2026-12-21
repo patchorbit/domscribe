@@ -1,6 +1,6 @@
 {
   "name": "@domscribe/relay",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Local relay server and MCP adapter for Domscribe",
   "type": "module",
   "main": "src/index.ts",
@@ -41,7 +41,7 @@
   "devDependencies": {
     "@types/semver": "^7.8.0",
     "@types/ws": "^8.18.2",
-    "ws": "^8.22.0"
+    "ws": "^8.23.0"
   },
   "engines": {
     "node": ">=20"

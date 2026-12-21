@@ -67,6 +67,7 @@ export const domscribeModule: NuxtModule<DomscribeNuxtOptions> =
             port: options.relay?.port,
             host: options.relay?.host,
             bodyLimit: options.relay?.bodyLimit,
+            allowedOrigins: options.relay?.allowedOrigins,
           });
           relayHost = result.host;
           relayPort = result.port;

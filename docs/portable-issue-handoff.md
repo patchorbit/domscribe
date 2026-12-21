@@ -1,6 +1,6 @@
 # Portable UI issue handoff
 
-**Availability:** these `issue` CLI commands are source/local-build features. The published npm 0.7.0 release has exact-instance capture and portable replay, but does not include these commands yet.
+**Availability:** these `issue` CLI commands require Domscribe 0.8.0 or later.
 
 Use this flow when the person receiving a UI bug report has a separate source checkout or browser session. It packages one annotation as historical evidence; it does not recreate application data, authentication, backend services or a live browser selection.
 

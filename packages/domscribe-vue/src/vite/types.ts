@@ -44,6 +44,13 @@ export interface DomscribeVuePluginOptions {
      * @default 10485760 (10 MB)
      */
     bodyLimit?: number;
+
+    /**
+     * Browser origins allowed to use the relay besides localhost and this
+     * machine's own addresses, e.g. `http://myapp.test:3000` (only used if
+     * starting).
+     */
+    allowedOrigins?: string[];
   };
   overlay?:
     | boolean

@@ -213,7 +213,12 @@ describe('domscribeModule', () => {
         await callSetup(
           {
             debug: false,
-            relay: { port: 3001, host: '0.0.0.0', bodyLimit: 5242880 },
+            relay: {
+              port: 3001,
+              host: '0.0.0.0',
+              bodyLimit: 5242880,
+              allowedOrigins: ['http://myapp.test'],
+            },
           },
           nuxt,
         );
@@ -223,6 +228,7 @@ describe('domscribeModule', () => {
           port: 3001,
           host: '0.0.0.0',
           bodyLimit: 5242880,
+          allowedOrigins: ['http://myapp.test'],
         });
       });
 

@@ -98,6 +98,7 @@ async function doInit(
         port: relay.port,
         host: relay.host,
         bodyLimit: relay.bodyLimit,
+        allowedOrigins: relay.allowedOrigins,
       });
       initResult = { relayHost: host, relayPort: port };
 

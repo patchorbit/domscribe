@@ -17,14 +17,14 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           filter: tree:0
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -71,17 +71,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Chromium
         timeout-minutes: 5
         run: pnpm exec playwright install --with-deps chromium
@@ -92,14 +96,14 @@ jobs:
     runs-on: ubuntu-latest
     needs: checks
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           filter: tree:0
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -122,7 +126,7 @@ jobs:
         run: pnpm run registry:publish:only
 
       - name: Upload registry storage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verdaccio-storage
           path: tmp/local-registry/storage
@@ -132,7 +136,7 @@ jobs:
         run: node scripts/check-dist-dependencies.mjs
 
       - name: Upload package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package-dist
           path: dist/packages/
@@ -147,16 +151,16 @@ jobs:
       matrix:
         package-manager: [npm, pnpm]
         framework: [react, vue]
-        vite: ['5.4.21', '7.3.7', '8.3.5']
+        vite: ['5.4.21', '7.3.8', '8.3.5']
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package-dist
           path: dist/packages/
@@ -175,7 +179,7 @@ jobs:
           - id: react-npm-vite7
             framework: react
             package-manager: npm
-            version-args: '--vite-version=7.3.7 --schema-peer --issue-handoff'
+            version-args: '--vite-version=7.3.8 --schema-peer --issue-handoff'
           - id: react-pnpm-vite5
             framework: react
             package-manager: pnpm
@@ -183,7 +187,7 @@ jobs:
           - id: vue-npm-vite7
             framework: vue
             package-manager: npm
-            version-args: '--vite-version=7.3.7'
+            version-args: '--vite-version=7.3.8'
           - id: vue-pnpm-vite5
             framework: vue
             package-manager: pnpm
@@ -207,7 +211,7 @@ jobs:
           - id: next16-pnpm-turbopack
             framework: next
             package-manager: pnpm
-            version-args: '--framework-version=16.4.3 --scope=table'
+            version-args: '--framework-version=16.4.5 --scope=table'
           - id: nuxt3-npm
             framework: nuxt
             package-manager: npm
@@ -215,16 +219,16 @@ jobs:
           - id: nuxt4-pnpm
             framework: nuxt
             package-manager: pnpm
-            version-args: '--framework-version=4.6.2'
+            version-args: '--framework-version=4.6.4'
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package-dist
           path: dist/packages/
@@ -232,8 +236,12 @@ jobs:
       # Preserve package sources, signatures and Azure as a final fallback.
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Chromium
         timeout-minutes: 5
         run: pnpm --filter @domscribe/test-fixtures exec playwright install --with-deps chromium
@@ -246,7 +254,7 @@ jobs:
           --report-dir=${{ runner.temp }}/portable-replay-evidence
       - name: Retain replay evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: portable-replay-${{ matrix.id }}
           path: ${{ runner.temp }}/portable-replay-evidence/
@@ -271,14 +279,14 @@ jobs:
           - webpack-v5-react-19-js
           - webpack-v5-react-19-ts
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           filter: tree:0
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -286,7 +294,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Download registry storage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: verdaccio-storage
           path: tmp/local-registry/storage
@@ -325,14 +333,14 @@ jobs:
           - nuxt-v3-js
           - nuxt-v3-ts
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           filter: tree:0
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'pnpm'
@@ -341,14 +349,18 @@ jobs:
 
       - name: Prepare browser dependency mirrors
         run: |
-          node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"
-          sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          # Reordering is only an optimization: keep the runner's own list if it is unfamiliar.
+          if node scripts/fixtures/browser-mirrors.mjs /etc/apt/apt-mirrors.txt "${RUNNER_TEMP}/domscribe-apt-mirrors.txt"; then
+            sudo install -m 644 "${RUNNER_TEMP}/domscribe-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+          else
+            echo "::warning::Using the runner's default apt mirrors"
+          fi
       - name: Install Playwright browsers
         timeout-minutes: 5
         run: pnpm --filter @domscribe/test-fixtures exec playwright install --with-deps chromium
 
       - name: Download registry storage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: verdaccio-storage
           path: tmp/local-registry/storage
@@ -367,7 +379,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.fixture }}
           path: packages/domscribe-test-fixtures/playwright-report/
