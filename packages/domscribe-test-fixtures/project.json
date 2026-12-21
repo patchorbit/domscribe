@@ -5,35 +5,12 @@
   "sourceRoot": "packages/domscribe-test-fixtures/shared",
   "tags": ["scope:test", "type:test", "npm:private"],
   "targets": {
-    "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
-      "options": {
-        "eslintConfig": "eslint.config.mjs",
-        "lintFilePatterns": [
-          "packages/domscribe-test-fixtures/**/*.ts",
-          "packages/domscribe-test-fixtures/**/*.tsx"
-        ]
-      }
-    },
-    "test": {
-      "executor": "@nx/vitest:test",
-      "outputs": ["{projectRoot}/test-output"],
-      "options": {
-        "config": "packages/domscribe-test-fixtures/vite.config.ts"
-      },
-      "configurations": {
-        "watch": {
-          "watch": true
-        }
-      }
-    },
     "integration": {
-      "executor": "@nx/vitest:test",
+      "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/test-output"],
       "options": {
-        "config": "packages/domscribe-test-fixtures/vite.config.ts",
-        "testPathPattern": ["integration"]
+        "command": "pnpm exec vitest run integration",
+        "cwd": "{projectRoot}"
       }
     },
     "e2e": {

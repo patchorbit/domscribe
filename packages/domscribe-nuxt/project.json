@@ -25,24 +25,6 @@
         ]
       }
     },
-    "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
-      "options": {
-        "eslintConfig": "eslint.config.mjs",
-        "lintFilePatterns": [
-          "packages/domscribe-nuxt/**/*.ts",
-          "packages/domscribe-nuxt/**/*.tsx"
-        ]
-      }
-    },
-    "test": {
-      "executor": "@nx/vitest:test",
-      "outputs": ["{projectRoot}/test-output"],
-      "options": {
-        "config": "packages/domscribe-nuxt/vite.config.ts"
-      }
-    },
     "typecheck": {
       "executor": "nx:noop"
     },
