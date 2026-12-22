@@ -1,6 +1,6 @@
 # Anonymous usage telemetry
 
-Status: draft, awaiting approval
+Status: approved 2026-12-22 (option B). Three details were clarified during planning and are marked _(clarified)_.
 
 ## Why
 
@@ -57,6 +57,8 @@ Any one of these is enough, and "off" always wins:
 - `"telemetry": false` in `domscribe.config.json` (everyone on the project)
 - CI is detected
 
+The relay can outlive the terminal that started it. So when any Domscribe process sees an environment off switch, sending stops on that machine for 7 days, even if an older relay started without it. The project setting stops counting and sending for that project only. _(clarified)_
+
 `domscribe telemetry status` says whether it is on and why. `show` prints the pending report as the exact JSON that would be sent. `on` only reverses `off`; it does not override the other settings. Turning it off deletes unsent data and sends nothing, not even an opt-out event.
 
 ## The report
@@ -88,14 +90,14 @@ At most one per machine per week, covering all projects on that machine:
 
 - **State** lives in the user's config directory, not the project: notice date, on/off, this week's counts, and the last week and month reported. If it cannot be read or written, telemetry is off.
 - **Notice:** `RelayControl.ensureRunning()` is the shared path for the bundler plugins. The relay's own output is discarded, so the calling process must print the notice. MCP also uses this path, and must stay silent.
-- **Counting and sending** happen in the relay, never in the browser or the user's app. The overlay talks only to the local relay.
+- **Counting** happens in Domscribe's local processes: the relay, the dev-server plugin and the MCP adapter. **Sending** happens only in the relay. Nothing is sent from the browser or the user's app; the overlay talks only to the local relay. _(clarified: only the plugin knows the bundler, and only the MCP adapter knows the agent.)_
 - **Sending:** one HTTPS POST with a 2-second timeout, no retries and no visible errors. The week is marked as reported before sending, under a lock, so several relays cannot double-count.
 - **Config:** `appRoot` is currently required in `domscribe.config.json`. It must become optional so a project can set only `telemetry`.
 
 ## The collector
 
 - A small endpoint at `telemetry.domscribe.com`, with its source in this repository.
-- It rejects any unknown field or value and stores only the report and the week it arrived.
+- It rejects any unknown field or value and stores only the report and the week and month it arrived. _(clarified: a week can span two months, so monthly counts need the month.)_
 - IP addresses are necessarily visible in transit. They are not stored or logged, including by the hosting layer, and may be used only briefly in memory for rate limiting.
 - Raw reports are deleted after 13 months; weekly totals are kept.
 - A public endpoint can be sent fake reports, so the totals are estimates.
