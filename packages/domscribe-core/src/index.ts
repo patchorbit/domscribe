@@ -36,3 +36,4 @@ export * from './privacy/redaction-utils.js';
 
 // Portable, historical UI issue evidence (not a live browser selection).
 export * from './lib/types/issue.js';
+export * from './lib/types/telemetry.js';

@@ -1,0 +1,83 @@
+# Telemetry
+
+Domscribe collects anonymous usage statistics, starting with version 0.9.0.
+
+We want to know how many people use Domscribe and how. That is all.
+It contains no code, no file paths and no project names. There is no ID.
+
+## What is sent
+
+At most one report per machine per week. It covers all projects on that machine. This is the whole report:
+
+| Field                  | Values                                                                 | Why we collect it                                                       |
+| ---------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `schema`               | `1`                                                                    | Lets the collector tell report formats apart.                           |
+| `version`              | A Domscribe version, such as `0.9.0`                                   | Shows which releases are in use.                                        |
+| `frameworks`           | `next`, `nuxt`, `react`, `vue`, `other`                                | Shows which frameworks to support first.                                |
+| `bundlers`             | `vite`, `webpack`, `turbopack`                                         | Shows which bundlers to support first.                                  |
+| `agents`               | `claude-code`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`, `other` | Shows which coding agents people use. Unknown ones are sent as `other`. |
+| `os`                   | `linux`, `macos`, `windows`, `other`                                   | Shows which systems to test on.                                         |
+| `node`                 | The Node.js major version, such as `24`                                | Shows which Node.js versions to support.                                |
+| `activeDays`           | `0`, `1`, `2-3`, `4+`                                                  | Separates daily use from a one-off try.                                 |
+| `annotationsCreated`   | `0`, `1-5`, `6-20`, `21-100`, `101+`                                   | Shows whether annotations are being used.                               |
+| `annotationsResolved`  | `0`, `1-5`, `6-20`, `21-100`, `101+`                                   | Shows whether annotations get resolved.                                 |
+| `firstReportEver`      | `true`, `false`                                                        | Counts new installs without an ID.                                      |
+| `firstReportThisMonth` | `true`, `false`                                                        | Counts monthly active installs without an ID.                           |
+
+Every value comes from a fixed list, a range or a version number. There are no free-text fields.
+
+An install is one user account on one machine. One person with two laptops counts twice.
+
+## What is never sent
+
+- Code, file paths, URLs, or project, package and component names.
+- Annotation text or prompts.
+- Environment variables or values.
+- Error messages.
+- Any ID, for you, your machine or your project.
+
+## When it is sent
+
+- Domscribe prints a notice once per machine, in the terminal that starts the dev server. The overlay shows it once too. `domscribe init` also prints it.
+- Nothing is sent until 7 days after the notice was first shown.
+- After that, at most one report a week is sent, by the Domscribe relay on your machine. Nothing is sent from your browser or your app.
+- Nothing is sent when CI is detected.
+- One HTTPS request, with a 2-second timeout. There are no retries, and no error is shown if it fails.
+
+## How to turn it off
+
+Any one of these is enough, and "off" always wins:
+
+- Run `npx domscribe telemetry off`. This applies to this machine.
+- Set `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`.
+- Set `"telemetry": false` in `domscribe.config.json`. This applies to everyone on the project.
+
+When Domscribe sees `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, it stops sending on that machine for 7 days. This covers a relay that was started without it. The project setting stops counting and sending for that project only.
+
+Turning it off deletes unsent data. Nothing is sent, not even an opt-out event.
+If Domscribe cannot read or write its telemetry state, telemetry is off.
+
+Other commands:
+
+- `npx domscribe telemetry status` says whether it is on, and why.
+- `npx domscribe telemetry show` prints the exact JSON that would be sent.
+- `npx domscribe telemetry on` only reverses `off`. It does not override the other settings.
+
+## Where it goes and how long it is kept
+
+- Reports go to `telemetry.domscribe.com`.
+- The collector rejects any unknown field or value. It stores the report and the week and month it arrived.
+- Your IP address is visible in transit, as it is for any web request. It is not stored or logged, and may be used only briefly in memory for rate limiting.
+- Raw reports are deleted after 13 months. Weekly totals are kept.
+- Totals under 10 are shown as "<10".
+- Anyone can send a fake report to a public endpoint, so the totals are estimates.
+- We publish weekly totals.
+
+## How to check this yourself
+
+- The report schema: [`packages/domscribe-core/src/lib/types/telemetry.ts`](packages/domscribe-core/src/lib/types/telemetry.ts)
+- The sender: [`packages/domscribe-relay/src/telemetry/telemetry.ts`](packages/domscribe-relay/src/telemetry/telemetry.ts)
+- The collector: [`packages/domscribe-telemetry-collector/`](packages/domscribe-telemetry-collector/)
+- Run `npx domscribe telemetry show` to see your pending report.
+
+A test fails if the schema and this file disagree. A new field needs a release note, and shows the notice again.
