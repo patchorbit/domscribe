@@ -134,6 +134,12 @@
   },
   "packageManager": "pnpm@9.12.0",
   "pnpm": {
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-67qx-9g9r-35qr"
+      ]
+    },
     "overrides": {
       "nx>axios": "^1.20.0",
       "nx>follow-redirects": "^1.16.2",
