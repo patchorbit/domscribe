@@ -9,10 +9,12 @@ import { TargetsQueryRoute } from './routes/v1/targets-query.route.js';
 import Fastify, { type FastifyInstance, type FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import {
+  AnnotationStatusEnum,
   HTTP_STATUS,
   DEFAULT_CONFIG,
   DomscribeErrorCode,
   PATHS,
+  WS_EVENTS,
 } from '@domscribe/core';
 import path from 'path';
 import { ManifestReader } from '@domscribe/manifest';
@@ -39,6 +41,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
+import { recordUsage } from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 import { createRequestGuard } from './request-guard.js';
 
@@ -181,6 +184,20 @@ export async function createRelayServer(
     debug,
   });
 
+  // Count annotations for the anonymous usage report
+  const unsubscribeUsage = annotationService.onEvent((event) => {
+    if (event.type === WS_EVENTS.ANNOTATION_CREATED) {
+      recordUsage({ created: 1 }, { workspaceRoot });
+    } else if (
+      event.data.status === AnnotationStatusEnum.PROCESSED &&
+      // Editing an annotation that is already processed also emits an update.
+      event.previousStatus !== undefined &&
+      event.previousStatus !== AnnotationStatusEnum.PROCESSED
+    ) {
+      recordUsage({ resolved: 1 }, { workspaceRoot });
+    }
+  });
+
   // Register routes that depend on WebSocket server
   registerRoute(QueryBySourceRoute, { app, manifestReader, wsServer: ws });
   TargetsQueryRoute.register({ app, wsServer: ws });
@@ -233,6 +250,7 @@ export async function createRelayServer(
     },
 
     async stop() {
+      unsubscribeUsage();
       ws.close();
       manifestReader.close();
       await app.close();

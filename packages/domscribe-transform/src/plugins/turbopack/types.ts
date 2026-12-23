@@ -35,6 +35,14 @@ export interface TurbopackLoaderOptions {
   relay?: RelayPluginOptions;
 
   /**
+   * The bundler that runs this loader. `@domscribe/next` also uses it with
+   * webpack, and the loader cannot tell the difference itself.
+   *
+   * @default 'turbopack'
+   */
+  bundler?: 'turbopack' | 'webpack';
+
+  /**
    * Overlay UI configuration.
    * When provided, the loader injects overlay options as client-side globals
    * so DomscribeDevProvider (or equivalent) can initialize the overlay.

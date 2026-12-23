@@ -143,12 +143,15 @@ const mockRelayControl = {
   }),
 };
 
+const mockStopSending = vi.fn();
+
 vi.mock('@domscribe/relay', () => ({
   RelayControl: class {
     constructor() {
       return mockRelayControl;
     }
   },
+  stopSendingIfEnvironmentOff: (...args: unknown[]) => mockStopSending(...args),
 }));
 
 // ============================================================================
@@ -381,6 +384,26 @@ describe('domscribe Vite plugin', () => {
 
       // Assert - Should not throw on multiple invocations
       expect(() => callHook(plugin.configResolved, {}, config2)).not.toThrow();
+    });
+  });
+
+  describe('usage telemetry', () => {
+    it('should tell the relay that it runs in vite', async () => {
+      await setupPlugin();
+
+      expect(mockRelayControl.ensureRunning).toHaveBeenCalledWith(
+        expect.objectContaining({ bundler: 'vite' }),
+      );
+      expect(mockStopSending).not.toHaveBeenCalled();
+    });
+
+    it('should still respect an off switch when it does not start the relay', async () => {
+      await setupPlugin({ relay: { autoStart: false } });
+
+      expect(mockRelayControl.ensureRunning).not.toHaveBeenCalled();
+      expect(mockStopSending).toHaveBeenCalledWith({
+        workspaceRoot: '/test/workspace',
+      });
     });
   });
 

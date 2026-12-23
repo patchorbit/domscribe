@@ -189,6 +189,10 @@ describe('TelemetryStore', () => {
       throw Object.assign(new Error(code), { code });
     };
 
+    beforeEach(() => {
+      store = new TelemetryStore(dir, 'win32');
+    });
+
     afterEach(() => {
       vi.mocked(openSync).mockReset();
       vi.mocked(renameSync).mockReset();
@@ -224,16 +228,52 @@ describe('TelemetryStore', () => {
     });
   });
 
+  describe.each([
+    ['linux', 'EPERM'],
+    ['linux', 'EACCES'],
+    ['darwin', 'EPERM'],
+    ['darwin', 'EACCES'],
+  ] as const)('when %s reports %s', (platform, code) => {
+    const fail = () => {
+      throw Object.assign(new Error(code), { code });
+    };
+
+    beforeEach(() => {
+      store = new TelemetryStore(dir, platform);
+    });
+
+    afterEach(() => {
+      vi.mocked(openSync).mockReset();
+      vi.mocked(renameSync).mockReset();
+    });
+
+    it('should not retry creating the lock', () => {
+      vi.mocked(openSync).mockClear().mockImplementationOnce(fail);
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(false);
+      expect(openSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not retry replacing the file', () => {
+      vi.mocked(renameSync).mockClear().mockImplementationOnce(fail);
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(false);
+      expect(renameSync).toHaveBeenCalledTimes(1);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'should give up quickly when the directory is not writable',
+    'should give up without waiting when the directory is not writable',
     () => {
       mkdirSync(dir, { recursive: true });
       chmodSync(dir, 0o500);
-      const start = performance.now();
+      const wait = vi.spyOn(Atomics, 'wait');
 
       expect(store.update((s) => void (s.pending.created = 1))).toBe(false);
 
-      expect(performance.now() - start).toBeLessThan(1000);
+      expect(wait).not.toHaveBeenCalled();
+      wait.mockRestore();
       chmodSync(dir, 0o700);
     },
   );

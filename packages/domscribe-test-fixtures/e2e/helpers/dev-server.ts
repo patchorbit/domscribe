@@ -113,6 +113,8 @@ export async function startDevServerForFixture(
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,
+      DOMSCRIBE_TELEMETRY: '0',
+      XDG_CONFIG_HOME: join(fixturePath, 'node_modules', '.config'),
       PATH: `${join(fixturePath, 'node_modules', '.bin')}:${process.env['PATH']}`,
     },
     shell: true,

@@ -3,6 +3,8 @@
  * @module @domscribe/relay/telemetry
  */
 export { detectAgent, detectFramework } from './detect.js';
+export { NOTICE_TEXT, showTelemetryNotice } from './notice.js';
+export { scheduleReports } from './schedule.js';
 export { getTelemetryStatus } from './settings.js';
 export type { OffReason, TelemetryContext } from './settings.js';
 export { TelemetryStore } from './store.js';
@@ -16,5 +18,6 @@ export {
   recordUsage,
   sendReportIfDue,
   setTelemetryEnabled,
+  stopSendingIfEnvironmentOff,
 } from './telemetry.js';
 export type { NotDue, SendOutlook, UsageEvent } from './telemetry.js';

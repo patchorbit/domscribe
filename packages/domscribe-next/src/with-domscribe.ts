@@ -69,10 +69,27 @@ export function withDomscribe(
       process.env.NODE_ENV !== 'production' ||
       !!process.env.DOMSCRIBE_FORCE_TRANSFORM;
 
+    if (process.env.NODE_ENV !== 'production') showNotice();
+
     return enabled
       ? applyDevTransforms(nextConfig, options)
       : applyProductionAliases(nextConfig);
   };
+}
+
+/**
+ * Turbopack runs the loader in workers that may have no terminal, so show the
+ * telemetry notice from here too. It is printed once per machine.
+ */
+function showNotice(): void {
+  try {
+    const relay = esmRequire(
+      '@domscribe/relay',
+    ) as typeof import('@domscribe/relay');
+    relay.showTelemetryNotice({ workspaceRoot: process.cwd() });
+  } catch {
+    // Older Node versions cannot `require` an ES module.
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +236,7 @@ function buildTurbopackConfig(
     captureStyles: options.captureStyles,
     runtime: options.runtime as JSONValue,
     autoInitPath: resolveAutoInitPath(),
+    bundler: 'turbopack',
   };
 
   // Run the loader for ALL compilations (server + client).
@@ -312,6 +330,7 @@ function buildWebpackFn(
     captureStyles: options.captureStyles,
     runtime: options.runtime as JSONValue,
     autoInitPath: resolveAutoInitPath(),
+    bundler: 'webpack',
   };
 
   return (config: WebpackConfig, context: WebpackConfigContext) => {

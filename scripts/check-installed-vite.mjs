@@ -39,6 +39,9 @@ const { createServer } = await import(
 const { domscribe } = await import(
   pathToFileURL(consumerRequire.resolve(`@domscribe/${framework}/vite`)).href
 );
+// Keep telemetry off and its state out of the real home directory.
+process.env.DOMSCRIBE_TELEMETRY = '0';
+process.env.XDG_CONFIG_HOME = resolve(consumerRoot, 'node_modules/.config');
 // Vite 5 treats a configured port of zero as its default port. Reserve an
 // ephemeral port explicitly so parallel package checks stay isolated.
 const portProbe = createPortProbe();

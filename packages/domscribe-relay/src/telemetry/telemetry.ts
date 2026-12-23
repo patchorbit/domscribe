@@ -241,6 +241,20 @@ export function setTelemetryEnabled(
 }
 
 /**
+ * Stop sending on this machine for a while if this process sees an
+ * environment off switch. `recordUsage` and `sendReportIfDue` already do this;
+ * call it where a Domscribe process uses neither. Records nothing.
+ */
+export function stopSendingIfEnvironmentOff(ctx: TelemetryContext = {}): void {
+  try {
+    const store = openStore(ctx);
+    blockIfEnvironmentOff(resolveStatus(ctx, store.read()), store, ctx);
+  } catch {
+    // Telemetry must never affect the caller.
+  }
+}
+
+/**
  * An older relay may have started without the environment switch this process
  * sees, so stop sending on the whole machine for a while.
  */

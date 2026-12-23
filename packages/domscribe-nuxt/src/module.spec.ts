@@ -7,6 +7,7 @@ interface MockNuxt {
   options: {
     dev: boolean;
     rootDir: string;
+    builder: string;
     vite: { optimizeDeps?: { exclude?: string[] } };
     app: {
       head: {
@@ -95,6 +96,7 @@ function createMockNuxt(overrides?: Partial<MockNuxt['options']>): MockNuxt {
     options: {
       dev: true,
       rootDir: '/test/project',
+      builder: '@nuxt/vite-builder',
       vite: {},
       app: {
         head: {
@@ -229,7 +231,22 @@ describe('domscribeModule', () => {
           host: '0.0.0.0',
           bodyLimit: 5242880,
           allowedOrigins: ['http://myapp.test'],
+          bundler: 'vite',
         });
+      });
+
+      it.each([
+        ['@nuxt/vite-builder', 'vite'],
+        ['vite', 'vite'],
+        // Nuxt expands 'webpack' to the package name before modules run.
+        ['@nuxt/webpack-builder', 'webpack'],
+        ['webpack', 'webpack'],
+      ])('should report builder %s as %s', async (builder, bundler) => {
+        await callSetup({ relay: {} }, createMockNuxt({ builder }));
+
+        expect(mockEnsureRunning).toHaveBeenCalledWith(
+          expect.objectContaining({ bundler }),
+        );
       });
 
       it('should start relay with default options when relay is empty', async () => {
@@ -240,6 +257,7 @@ describe('domscribeModule', () => {
         expect(mockEnsureRunning).toHaveBeenCalledWith({
           port: undefined,
           host: undefined,
+          bundler: 'vite',
         });
       });
 

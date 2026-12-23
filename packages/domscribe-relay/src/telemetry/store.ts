@@ -108,7 +108,10 @@ export class TelemetryStore {
   private readonly filePath: string;
   private readonly lockPath: string;
 
-  constructor(private readonly configDir: string) {
+  constructor(
+    private readonly configDir: string,
+    private readonly platform: NodeJS.Platform = process.platform,
+  ) {
     this.filePath = path.join(configDir, 'telemetry.json');
     this.lockPath = path.join(configDir, 'telemetry.lock');
   }
@@ -186,7 +189,7 @@ export class TelemetryStore {
           renameSync(tempPath, this.filePath);
           return true;
         } catch (error) {
-          if (isTemporary(error)) return undefined;
+          if (isTemporary(error, this.platform)) return undefined;
           throw error;
         }
       });
@@ -212,7 +215,7 @@ export class TelemetryStore {
     try {
       fd = openSync(this.lockPath, 'wx', 0o600);
     } catch (error) {
-      if (isTemporary(error)) return undefined;
+      if (isTemporary(error, this.platform)) return undefined;
       throw error;
     }
     const token = randomUUID();
@@ -262,11 +265,13 @@ function removeQuietly(filePath: string): void {
 
 /**
  * Whether trying again may help. Windows reports EPERM or EACCES for a file
- * that is being deleted, or replaced while another process reads it.
+ * that is being deleted, or replaced while another process reads it. On other
+ * systems they mean the directory is not writable, so waiting is pointless.
  */
-function isTemporary(error: unknown): boolean {
+function isTemporary(error: unknown, platform: NodeJS.Platform): boolean {
   const { code } = error as NodeJS.ErrnoException;
-  return code === 'EEXIST' || code === 'EPERM' || code === 'EACCES';
+  if (code === 'EEXIST') return true;
+  return platform === 'win32' && (code === 'EPERM' || code === 'EACCES');
 }
 
 /** Try at least once, until there is a result or the deadline has passed. */

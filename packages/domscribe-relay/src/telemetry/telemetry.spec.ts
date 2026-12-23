@@ -20,6 +20,7 @@ import {
   recordUsage,
   sendReportIfDue,
   setTelemetryEnabled,
+  stopSendingIfEnvironmentOff,
 } from './telemetry.js';
 
 const HOUR = 3_600_000;
@@ -94,6 +95,16 @@ describe('telemetry', () => {
       expect(store.read()?.pending).toEqual(pending);
       expect(await sendReportIfDue(context())).toBe('not-due');
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should block without recording usage through stopSendingIfEnvironmentOff', () => {
+      stopSendingIfEnvironmentOff(context());
+      expect(existsSync(stateFile)).toBe(false);
+
+      stopSendingIfEnvironmentOff(context({ env: { DO_NOT_TRACK: '1' } }));
+
+      expect(store.read()?.blockedUntil).toBe(ago(-8 * DAY));
+      expect(store.read()?.pending.days).toEqual([]);
     });
 
     it('should extend the block only when under 7 days are left', () => {

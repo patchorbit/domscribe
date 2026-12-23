@@ -16,7 +16,7 @@ import {
 import { ManifestWriter } from '@domscribe/manifest';
 import { InjectorRegistry } from '../../core/injector.registry.js';
 import { TransformStats } from '../../core/stats.js';
-import { RelayControl } from '@domscribe/relay';
+import { RelayControl, stopSendingIfEnvironmentOff } from '@domscribe/relay';
 
 /**
  * Required options after defaults are applied
@@ -184,6 +184,8 @@ export class DomscribeWebpackPlugin {
     const { relay: relayOptions } = this.options;
 
     if (relayOptions.autoStart === false) {
+      // A relay started elsewhere may not see this process's off switch.
+      stopSendingIfEnvironmentOff({ workspaceRoot: rootContext });
       return;
     }
 
@@ -196,6 +198,7 @@ export class DomscribeWebpackPlugin {
           host: relayOptions.host,
           bodyLimit: relayOptions.bodyLimit,
           allowedOrigins: relayOptions.allowedOrigins,
+          bundler: 'webpack',
         });
 
       this.relayPort = assignedPort;

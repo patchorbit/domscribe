@@ -116,10 +116,13 @@ const mockRelayControl = {
   ensureRunning: vi.fn().mockResolvedValue({ host: '127.0.0.1', port: 4400 }),
 };
 
+const mockStopSending = vi.fn();
+
 vi.mock('@domscribe/relay', () => ({
   RelayControl: class MockRelayControl {
     ensureRunning = mockRelayControl.ensureRunning;
   },
+  stopSendingIfEnvironmentOff: (...args: unknown[]) => mockStopSending(...args),
 }));
 
 vi.mock('@domscribe/core', () => ({
@@ -310,7 +313,23 @@ describe('Turbopack Loader', () => {
         host: undefined,
         bodyLimit: 5242880,
         allowedOrigins: ['http://myapp.test'],
+        bundler: 'turbopack',
       });
+    });
+
+    it('should tell the relay which bundler the wrapper runs it in', async () => {
+      const context = createLoaderContext('/test/App.tsx', {
+        bundler: 'webpack',
+      });
+      const asyncCallback = vi.fn();
+      context.async = vi.fn(() => asyncCallback);
+
+      loaderModule.default.call(context, 'export const a = 1;');
+      await vi.waitFor(() => expect(asyncCallback).toHaveBeenCalled());
+
+      expect(mockRelayControl.ensureRunning).toHaveBeenCalledWith(
+        expect.objectContaining({ bundler: 'webpack' }),
+      );
     });
 
     it('should handle init failure gracefully and return original source', async () => {
@@ -377,6 +396,9 @@ describe('Turbopack Loader', () => {
 
       // Assert
       expect(mockRelayControl.ensureRunning).not.toHaveBeenCalled();
+      expect(mockStopSending).toHaveBeenCalledWith({
+        workspaceRoot: '/test/workspace',
+      });
     });
 
     it('should expose relay info via getInitResult()', async () => {

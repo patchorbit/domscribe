@@ -43,6 +43,9 @@
       "path": "../domscribe-transform/tsconfig.lib.json"
     },
     {
+      "path": "../domscribe-relay/tsconfig.lib.json"
+    },
+    {
       "path": "../domscribe-runtime/tsconfig.lib.json"
     },
     {

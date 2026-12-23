@@ -13,6 +13,7 @@ import { RelayHttpClient } from '../client/relay-http-client.js';
 import { RelayLock, RelayLockManager } from './lock-manager.js';
 import { gt } from 'semver';
 import { fileURLToPath } from 'node:url';
+import { recordUsage, showTelemetryNotice } from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 
 export interface RelayControlOptions {
@@ -32,6 +33,11 @@ export interface RelayEnsureOptions {
   bodyLimit?: number;
   /** Extra browser origins to accept (only if starting) */
   allowedOrigins?: string[];
+  /**
+   * The bundler whose dev server is starting. Bundler plugins must set this;
+   * only then is usage recorded and the telemetry notice shown.
+   */
+  bundler?: 'vite' | 'webpack' | 'turbopack';
 }
 
 export interface RelayStatus {
@@ -66,6 +72,22 @@ export class RelayControl {
 
   async ensureRunning(
     options: RelayEnsureOptions = {},
+  ): Promise<{ host: string; port: number }> {
+    const relay = await this.findOrStart(options);
+    if (options.bundler) this.reportDevServer(options.bundler);
+    return relay;
+  }
+
+  /** Neither call throws, so telemetry cannot affect the dev server. */
+  private reportDevServer(bundler: string): void {
+    const ctx = { workspaceRoot: this.workspaceRoot };
+    recordUsage({ bundler }, ctx);
+    // Builds can also run the plugins, with DOMSCRIBE_FORCE_TRANSFORM.
+    if (process.env.NODE_ENV !== 'production') showTelemetryNotice(ctx);
+  }
+
+  private async findOrStart(
+    options: RelayEnsureOptions,
   ): Promise<{ host: string; port: number }> {
     const {
       host: requestedHost,

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -5,6 +6,11 @@ export default defineConfig({
     name: '@domscribe/next',
     watch: false,
     globals: true,
+    // Keep every process that tests start away from the real home directory.
+    env: {
+      DOMSCRIBE_TELEMETRY: '0',
+      XDG_CONFIG_HOME: resolve(__dirname, 'test-output/config'),
+    },
     environment: 'node',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],

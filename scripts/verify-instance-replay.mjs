@@ -333,6 +333,8 @@ function createProbe(){return{name:'fixture-runtime-probe',apply:'serve',async r
     ...process.env,
     NEXT_TELEMETRY_DISABLED: '1',
     NUXT_TELEMETRY_DISABLED: '1',
+    DOMSCRIBE_TELEMETRY: '0',
+    XDG_CONFIG_HOME: path.join(work, 'config'),
     RAYON_NUM_THREADS: '2',
     HOST: '127.0.0.1',
     PORT: String(port),

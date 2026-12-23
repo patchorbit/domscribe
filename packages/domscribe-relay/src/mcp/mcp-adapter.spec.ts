@@ -1,3 +1,9 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { createTelemetryHome } from '../telemetry/__test-utils__/telemetry-home.js';
+import { TelemetryStore } from '../telemetry/index.js';
 import { McpAdapter, createMcpAdapter } from './mcp-adapter.js';
 
 vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
@@ -7,6 +13,10 @@ vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
   return {
     McpServer: class {
+      server: {
+        oninitialized?: () => void;
+        getClientVersion: () => { name: string } | undefined;
+      } = { getClientVersion: () => ({ name: 'claude-code' }) };
       registeredTools = new Map<string, unknown>();
       registeredPrompts = new Map<string, unknown>();
 
@@ -54,6 +64,7 @@ describe('McpAdapter', () => {
       // Act
       const adapter = new McpAdapter({
         mode: 'active',
+        workspaceRoot: '/test/workspace',
         relayHost: 'localhost',
         relayPort: 9876,
       });
@@ -96,6 +107,7 @@ describe('McpAdapter', () => {
       // Act
       const adapter = new McpAdapter({
         mode: 'active',
+        workspaceRoot: '/test/workspace',
         relayHost: 'localhost',
         relayPort: 9876,
       });
@@ -112,6 +124,7 @@ describe('McpAdapter', () => {
     it('should start and connect transport', async () => {
       const adapter = new McpAdapter({
         mode: 'active',
+        workspaceRoot: '/test/workspace',
         relayHost: 'localhost',
         relayPort: 9876,
       });
@@ -123,6 +136,7 @@ describe('McpAdapter', () => {
     it('should close gracefully', async () => {
       const adapter = new McpAdapter({
         mode: 'active',
+        workspaceRoot: '/test/workspace',
         relayHost: 'localhost',
         relayPort: 9876,
       });
@@ -180,10 +194,92 @@ describe('McpAdapter', () => {
   });
 });
 
+describe('agent telemetry', () => {
+  let home: ReturnType<typeof createTelemetryHome>;
+
+  beforeEach(() => {
+    home = createTelemetryHome();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    home.cleanup();
+  });
+
+  const protocol = (adapter: McpAdapter) =>
+    (
+      adapter as unknown as {
+        server: {
+          server: { oninitialized?: () => void; getClientVersion: unknown };
+        };
+      }
+    ).server.server;
+  const start = async (workspaceRoot: string) => {
+    const adapter = new McpAdapter({
+      mode: 'active',
+      workspaceRoot,
+      relayHost: 'localhost',
+      relayPort: 9876,
+    });
+    await adapter.start();
+    return adapter;
+  };
+
+  it('should record the agent only after the client has initialized', async () => {
+    const adapter = await start(home.configDir);
+    expect(home.store.read()?.pending.agents).toEqual([]);
+
+    protocol(adapter).oninitialized?.();
+
+    expect(home.store.read()?.pending.agents).toEqual(['claude-code']);
+  });
+
+  it('should record an unnamed client as other', async () => {
+    const adapter = await start(home.configDir);
+    protocol(adapter).getClientVersion = () => undefined;
+
+    protocol(adapter).oninitialized?.();
+
+    expect(home.store.read()?.pending.agents).toEqual(['other']);
+  });
+
+  it('should record once per connection', async () => {
+    const update = vi.spyOn(TelemetryStore.prototype, 'update');
+    const adapter = await start(home.configDir);
+
+    protocol(adapter).oninitialized?.();
+    protocol(adapter).oninitialized?.();
+
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('should respect the opt-out of the project', async () => {
+    const app = mkdtempSync(path.join(tmpdir(), 'mcp-adapter-'));
+    writeFileSync(
+      path.join(app, 'domscribe.config.json'),
+      '{"telemetry":false}',
+    );
+
+    protocol(await start(app)).oninitialized?.();
+
+    expect(existsSync(home.configDir)).toBe(false);
+    rmSync(app, { recursive: true, force: true });
+  });
+
+  it('should block sending when the environment says off', async () => {
+    vi.stubEnv('DOMSCRIBE_TELEMETRY', '0');
+
+    protocol(await start(home.configDir)).oninitialized?.();
+
+    expect(home.store.read()?.blockedUntil).toBeDefined();
+    expect(home.store.read()?.pending.agents).toEqual([]);
+  });
+});
+
 describe('createMcpAdapter', () => {
   it('should return an McpAdapter instance for active mode', () => {
     const adapter = createMcpAdapter({
       mode: 'active',
+      workspaceRoot: '/test/workspace',
       relayHost: 'localhost',
       relayPort: 9876,
     });

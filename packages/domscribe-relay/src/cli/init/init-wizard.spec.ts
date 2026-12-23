@@ -1,5 +1,6 @@
 import * as clack from '@clack/prompts';
 
+import { showTelemetryNotice } from '../../telemetry/index.js';
 import { runInitWizard } from './init-wizard.js';
 import type { InitOptions } from './types.js';
 
@@ -24,6 +25,10 @@ vi.mock('./gitignore-step.js', () => ({
   runGitignoreStep: vi.fn(),
 }));
 
+vi.mock('../../telemetry/index.js', () => ({
+  showTelemetryNotice: vi.fn(),
+}));
+
 const baseOptions: InitOptions = {
   force: false,
   dryRun: false,
@@ -43,6 +48,22 @@ describe('runInitWizard', () => {
     expect(clack.outro).toHaveBeenCalledWith(
       expect.stringContaining('Domscribe will take care of the rest'),
     );
+  });
+
+  it('should show the telemetry notice just before the closing message', async () => {
+    const { runGitignoreStep } = await import('./gitignore-step.js');
+    const { runMonorepoStep } = await import('./monorepo-step.js');
+    vi.mocked(runMonorepoStep).mockResolvedValue({ appRoot: '/app' });
+
+    await runInitWizard(baseOptions);
+
+    expect(showTelemetryNotice).toHaveBeenCalledExactlyOnceWith({
+      workspaceRoot: '/app',
+    });
+    expect(showTelemetryNotice).toHaveBeenCalledAfter(
+      vi.mocked(runGitignoreStep),
+    );
+    expect(showTelemetryNotice).toHaveBeenCalledBefore(vi.mocked(clack.outro));
   });
 
   it('should call steps in order: agent → monorepo → framework → gitignore', async () => {

@@ -168,6 +168,9 @@ importers:
       '@domscribe/react':
         specifier: workspace:*
         version: link:../domscribe-react
+      '@domscribe/relay':
+        specifier: workspace:*
+        version: link:../domscribe-relay
       '@domscribe/runtime':
         specifier: workspace:*
         version: link:../domscribe-runtime

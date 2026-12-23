@@ -99,12 +99,15 @@ const mockRelayControl = {
   }),
 };
 
+const mockStopSending = vi.fn();
+
 vi.mock('@domscribe/relay', () => ({
   RelayControl: class {
     constructor() {
       return mockRelayControl;
     }
   },
+  stopSendingIfEnvironmentOff: (...args: unknown[]) => mockStopSending(...args),
 }));
 
 // Mock html-webpack-plugin (optional dependency)
@@ -277,6 +280,28 @@ describe('DomscribeWebpackPlugin', () => {
   afterEach(() => {
     // Restore original environment
     process.env = originalEnv;
+  });
+
+  describe('usage telemetry', () => {
+    it('should tell the relay that it runs in webpack', async () => {
+      await (await setupPlugin()).initializePlugin();
+
+      expect(mockRelayControl.ensureRunning).toHaveBeenCalledWith(
+        expect.objectContaining({ bundler: 'webpack' }),
+      );
+      expect(mockStopSending).not.toHaveBeenCalled();
+    });
+
+    it('should still respect an off switch when it does not start the relay', async () => {
+      await (
+        await setupPlugin({ relay: { autoStart: false } })
+      ).initializePlugin();
+
+      expect(mockRelayControl.ensureRunning).not.toHaveBeenCalled();
+      expect(mockStopSending).toHaveBeenCalledWith({
+        workspaceRoot: '/test/workspace',
+      });
+    });
   });
 
   describe('Plugin Instantiation', () => {

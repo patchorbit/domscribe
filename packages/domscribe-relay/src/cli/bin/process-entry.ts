@@ -4,6 +4,7 @@ import {
   RelayLockManager,
 } from '../../lifecycle/lock-manager.js';
 import { createRelayServer } from '../../server/http-server.js';
+import { scheduleReports } from '../../telemetry/index.js';
 import { randomUUID } from 'node:crypto';
 import { RELAY_VERSION } from '../../version.js';
 
@@ -49,6 +50,8 @@ async function main(): Promise<void> {
 
   const { port: assignedPort, host: assignedHost } = await relayServer.start();
   lockManager.finalize({ host: assignedHost, port: assignedPort });
+
+  const stopReports = scheduleReports({ workspaceRoot });
 
   let shuttingDown = false;
 
@@ -110,6 +113,7 @@ async function main(): Promise<void> {
       console.log(`\n[domscribe-relay] Received ${signal}, shutting down...`);
     }
 
+    stopReports();
     await relayServer.stop();
     lockManager?.release();
     clearInterval(shutdownIntervalTimer);

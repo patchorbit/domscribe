@@ -10,6 +10,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpToolDefinition } from './tools/tool.defs.js';
 import { McpPromptDefinition } from './prompts/prompt.defs.js';
 import { RelayHttpClient } from '../client/relay-http-client.js';
+import { detectAgent, recordUsage } from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 import { DormantStatusTool } from './tools/dormant-status.tool.js';
 
@@ -40,6 +41,8 @@ import { FindAnnotationsPrompt } from './prompts/find-annotations.prompt.js';
  */
 export interface McpAdapterActiveOptions {
   mode: 'active';
+  /** Root of the app that the relay serves */
+  workspaceRoot: string;
   /** Host where the relay server is running */
   relayHost: string;
   /** Port where the relay server is running */
@@ -73,9 +76,12 @@ export type McpAdapterOptions =
 export class McpAdapter {
   private server: McpServer;
   private debug: boolean;
+  private readonly workspaceRoot: string;
 
   constructor(options: McpAdapterOptions) {
     this.debug = options.debug ?? false;
+    this.workspaceRoot =
+      options.mode === 'active' ? options.workspaceRoot : options.cwd;
 
     const capabilities: Record<string, Record<string, never>> = { tools: {} };
 
@@ -182,7 +188,20 @@ export class McpAdapter {
     }
   }
 
+  /** Record which agent connected, once, when its name is known. */
+  private recordAgentOnConnect(): void {
+    const { server } = this.server;
+    server.oninitialized = () => {
+      server.oninitialized = undefined;
+      recordUsage(
+        { agent: detectAgent(server.getClientVersion()?.name) },
+        { workspaceRoot: this.workspaceRoot },
+      );
+    };
+  }
+
   async start(): Promise<void> {
+    this.recordAgentOnConnect();
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
 
