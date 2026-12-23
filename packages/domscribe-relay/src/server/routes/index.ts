@@ -24,3 +24,10 @@ export { QueryBySourceRoute } from './v1/query-by-source.route.js';
 /** Verify routes (RFC 0002) */
 export { VerifyBaselineRoute } from './v1/verify-baseline.route.js';
 export { VerifyCheckRoute } from './v1/verify-check.route.js';
+
+/** Telemetry routes */
+export {
+  TelemetryNoticeGetRoute,
+  TelemetryNoticePostRoute,
+  registerTelemetryNoticeRoutes,
+} from './v1/telemetry.route.js';

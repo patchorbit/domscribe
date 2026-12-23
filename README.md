@@ -62,6 +62,19 @@ That's it. Start your dev server and you're ready to go.
 
 ---
 
+## Telemetry
+
+From version 0.9.0, Domscribe collects anonymous usage statistics, so that we know how many people use it and how. At most one report a week is sent, and nothing is sent for 7 days after you are first shown a notice. A report never contains code, file paths, project names, annotation text or an ID.
+
+```bash
+npx domscribe telemetry show  # see the exact data
+npx domscribe telemetry off   # turn it off on this machine
+```
+
+You can also set `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, or add `"telemetry": false` to `domscribe.config.json` for everyone on the project. It is always off when CI is detected. See [TELEMETRY.md](./TELEMETRY.md) for every field and where it goes.
+
+---
+
 ## Features
 
 ### Code → UI: Let the agent see the browser
@@ -422,21 +435,22 @@ See the [`@domscribe/mcp` README](./packages/domscribe-mcp/README.md) for detail
 
 ## Packages
 
-| Package                    | Description                                                                         |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `@domscribe/core`          | Zod schemas, RFC 7807 error system, ID generation, PII redaction, constants         |
-| `@domscribe/manifest`      | Append-only JSONL manifest, IDStabilizer (xxhash64), BatchWriter, ManifestCompactor |
-| `@domscribe/relay`         | Fastify HTTP/WS server, MCP stdio adapter, annotation lifecycle                     |
-| `@domscribe/transform`     | Parser-agnostic AST injection (Acorn, Babel, VueSFC), bundler plugins               |
-| `@domscribe/runtime`       | Browser-side ElementTracker, ContextCapturer, BridgeDispatch                        |
-| `@domscribe/overlay`       | Lit web components (shadow DOM), element picker, annotation UI                      |
-| `@domscribe/react`         | React fiber walking, props/state extraction, Vite + Webpack plugins                 |
-| `@domscribe/vue`           | Vue 3 VNode resolution, Composition + Options API support, Vite + Webpack plugins   |
-| `@domscribe/next`          | `withDomscribe()` config wrapper for Next.js 15 + 16                                |
-| `@domscribe/nuxt`          | Nuxt 3+ module with auto-relay and runtime plugin                                   |
-| `domscribe`                | CLI binary (`domscribe serve`, `status`, `stop`, `init`, `mcp`)                     |
-| `@domscribe/mcp`           | Standalone MCP server binary (`domscribe-mcp`)                                      |
-| `@domscribe/test-fixtures` | Black-box integration + e2e suite (not published)                                   |
+| Package                          | Description                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `@domscribe/core`                | Zod schemas, RFC 7807 error system, ID generation, PII redaction, constants         |
+| `@domscribe/manifest`            | Append-only JSONL manifest, IDStabilizer (xxhash64), BatchWriter, ManifestCompactor |
+| `@domscribe/relay`               | Fastify HTTP/WS server, MCP stdio adapter, annotation lifecycle                     |
+| `@domscribe/transform`           | Parser-agnostic AST injection (Acorn, Babel, VueSFC), bundler plugins               |
+| `@domscribe/runtime`             | Browser-side ElementTracker, ContextCapturer, BridgeDispatch                        |
+| `@domscribe/overlay`             | Lit web components (shadow DOM), element picker, annotation UI                      |
+| `@domscribe/react`               | React fiber walking, props/state extraction, Vite + Webpack plugins                 |
+| `@domscribe/vue`                 | Vue 3 VNode resolution, Composition + Options API support, Vite + Webpack plugins   |
+| `@domscribe/next`                | `withDomscribe()` config wrapper for Next.js 15 + 16                                |
+| `@domscribe/nuxt`                | Nuxt 3+ module with auto-relay and runtime plugin                                   |
+| `domscribe`                      | CLI binary (`domscribe serve`, `status`, `stop`, `init`, `mcp`, `telemetry`)        |
+| `@domscribe/mcp`                 | Standalone MCP server binary (`domscribe-mcp`)                                      |
+| `@domscribe/test-fixtures`       | Black-box integration + e2e suite (not published)                                   |
+| `@domscribe/telemetry-collector` | Receives the anonymous usage reports (not published)                                |
 
 ---
 

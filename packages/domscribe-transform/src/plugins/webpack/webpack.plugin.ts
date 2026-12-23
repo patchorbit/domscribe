@@ -16,7 +16,7 @@ import {
 import { ManifestWriter } from '@domscribe/manifest';
 import { InjectorRegistry } from '../../core/injector.registry.js';
 import { TransformStats } from '../../core/stats.js';
-import { RelayControl } from '@domscribe/relay';
+import { RelayControl, stopSendingIfEnvironmentOff } from '@domscribe/relay';
 
 /**
  * Required options after defaults are applied
@@ -171,7 +171,7 @@ export class DomscribeWebpackPlugin {
       }
 
       // Relay detection and auto-start
-      await this.initializeRelay(rootContext);
+      await this.initializeRelay(rootContext, compiler.options.mode);
     } catch (error) {
       console.error(
         '[domscribe-transform][webpack-plugin] Failed to initialize:',
@@ -180,10 +180,18 @@ export class DomscribeWebpackPlugin {
     }
   }
 
-  private async initializeRelay(rootContext: string): Promise<void> {
+  private async initializeRelay(
+    rootContext: string,
+    mode: Compiler['options']['mode'],
+  ): Promise<void> {
     const { relay: relayOptions } = this.options;
+    // Webpack falls back to production when no mode is set. A production
+    // build is not usage, and must not show the telemetry notice.
+    const isProduction = mode === 'production' || mode === undefined;
 
     if (relayOptions.autoStart === false) {
+      // A relay started elsewhere may not see this process's off switch.
+      stopSendingIfEnvironmentOff({ workspaceRoot: rootContext });
       return;
     }
 
@@ -196,6 +204,7 @@ export class DomscribeWebpackPlugin {
           host: relayOptions.host,
           bodyLimit: relayOptions.bodyLimit,
           allowedOrigins: relayOptions.allowedOrigins,
+          bundler: isProduction ? undefined : 'webpack',
         });
 
       this.relayPort = assignedPort;

@@ -16,6 +16,7 @@ import { findConfigFile, loadAppRoot } from './config-loader.js';
  * Discovery chain:
  * 1. `.domscribe/` at cwd — single-repo fast path
  * 2. `domscribe.config.*` at cwd — monorepo: resolve appRoot from config
+ *    (a config without `appRoot` is skipped)
  * 3. Walk up for `.domscribe/` — nested working directory
  * 4. Walk up for `domscribe.config.*` — nested working directory in monorepo
  * 5. Nothing found — returns `undefined` (dormant mode)
@@ -31,7 +32,8 @@ export function getWorkspaceRoot(): string | undefined {
   // 2. Config file at cwd (monorepo: config at repo root)
   const configAtCwd = findConfigFile(cwd);
   if (configAtCwd) {
-    return loadAppRoot(configAtCwd);
+    const appRoot = loadAppRoot(configAtCwd);
+    if (appRoot) return appRoot;
   }
 
   // 3. Walk up for .domscribe
@@ -73,7 +75,8 @@ function walkUpToFindConfig(startPath: string): string | undefined {
   while (true) {
     const configPath = findConfigFile(dir);
     if (configPath) {
-      return loadAppRoot(configPath);
+      const appRoot = loadAppRoot(configPath);
+      if (appRoot) return appRoot;
     }
 
     const parent = path.dirname(dir);

@@ -22,7 +22,7 @@ import {
 } from '../../core/injector.registry.js';
 import { ManifestWriter } from '@domscribe/manifest';
 import { TransformStats } from '../../core/stats.js';
-import { RelayControl } from '@domscribe/relay';
+import { RelayControl, stopSendingIfEnvironmentOff } from '@domscribe/relay';
 import { PATHS } from '@domscribe/core';
 import { FileTimings } from '../../core/types.js';
 import path from 'path';
@@ -71,7 +71,12 @@ async function doInit(
   rootContext: string,
   options: TurbopackLoaderOptions,
 ): Promise<void> {
-  const { debug = false, relay = {}, captureStyles = false } = options;
+  const {
+    debug = false,
+    relay = {},
+    captureStyles = false,
+    bundler = 'turbopack',
+  } = options;
 
   if (debug) {
     console.log(`${LOG_PREFIX} Initializing singletons...`);
@@ -99,6 +104,7 @@ async function doInit(
         host: relay.host,
         bodyLimit: relay.bodyLimit,
         allowedOrigins: relay.allowedOrigins,
+        bundler,
       });
       initResult = { relayHost: host, relayPort: port };
 
@@ -110,6 +116,9 @@ async function doInit(
         `${LOG_PREFIX} Relay check failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  } else {
+    // A relay started elsewhere may not see this process's off switch.
+    stopSendingIfEnvironmentOff({ workspaceRoot: rootContext });
   }
 
   // Register cleanup on process exit (best-effort safety net).

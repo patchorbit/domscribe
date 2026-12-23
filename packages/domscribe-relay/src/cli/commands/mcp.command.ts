@@ -72,6 +72,7 @@ async function mcp(options: McpCommandOptions) {
 
   const adapter = createMcpAdapter({
     mode: 'active',
+    workspaceRoot,
     relayHost,
     relayPort,
     debug,

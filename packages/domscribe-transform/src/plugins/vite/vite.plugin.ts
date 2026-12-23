@@ -23,7 +23,7 @@ import {
   InjectorRegistry,
   isInjectorFileExtension,
 } from '../../core/injector.registry.js';
-import { RelayControl } from '@domscribe/relay';
+import { RelayControl, stopSendingIfEnvironmentOff } from '@domscribe/relay';
 
 const OVERLAY_INIT_MODULE_PATH = '/@domscribe/overlay-init.js';
 
@@ -234,6 +234,7 @@ export function domscribe(options: VitePluginOptions = {}): Plugin {
               host: relayOptions.host,
               bodyLimit: relayOptions.bodyLimit,
               allowedOrigins: relayOptions.allowedOrigins,
+              bundler: 'vite',
             });
 
           relayPort = assignedPort;
@@ -250,6 +251,9 @@ export function domscribe(options: VitePluginOptions = {}): Plugin {
             `[domscribe-transform][vite-plugin] Relay check failed: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
+      } else {
+        // A relay started elsewhere may not see this process's off switch.
+        stopSendingIfEnvironmentOff({ workspaceRoot: rootContext });
       }
     },
 

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
@@ -17,6 +18,11 @@ export default defineConfig(() => {
       name: 'domscribe-test-fixtures',
       watch: false,
       globals: true,
+      // Keep every process that tests start away from the real home directory.
+      env: {
+        DOMSCRIBE_TELEMETRY: '0',
+        XDG_CONFIG_HOME: resolve(__dirname, 'test-output/config'),
+      },
       environment: 'node',
       // Include integration tests and benchmarks
       include: ['integration/**/*.{test,spec}.ts', 'integration/**/*.bench.ts'],

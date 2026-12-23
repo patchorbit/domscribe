@@ -72,8 +72,8 @@ Annotations are created when a developer clicks an element in the Domscribe over
 
 Deterministic verification that a UI edit actually took effect (RFC 0002). Capture a baseline before editing, edit, then verify — the verdict and per-property deltas are exact measurements, not vision-model judgments.
 
-| Tool                        | Description                                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Tool                         | Description                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `domscribe.verify.baseline`  | Capture a pre-edit snapshot (computed styles + geometry) of a rendered element; returns a `baselineId`                        |
 | `domscribe.verify.afterEdit` | Re-capture and compare against the baseline; returns a verdict (`match`/`partial`/`no_change`/`regression`) with style deltas |
 
@@ -151,6 +151,11 @@ Returned by `domscribe.annotation.get`, `domscribe.annotation.process`, and rela
   }
 }
 ```
+
+## Telemetry
+
+From version 0.9.0, Domscribe sends an anonymous usage report, at most once a week, starting 7 days after a notice is shown. Run `npx domscribe telemetry off` to turn it off.
+See [TELEMETRY.md](https://github.com/patchorbit/domscribe/blob/main/TELEMETRY.md) for every field and the other ways to turn it off.
 
 ## Links
 

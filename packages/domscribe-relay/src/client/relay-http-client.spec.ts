@@ -225,6 +225,41 @@ describe('RelayHttpClient', () => {
       }
     });
   });
+
+  describe('telemetry notice', () => {
+    const okResponse = (body: unknown) =>
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(body),
+      });
+
+    it('should read whether to show the card', async () => {
+      okResponse({ show: true, sent: false });
+      expect(await client.getTelemetryNotice()).toEqual({
+        show: true,
+        sent: false,
+      });
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('http://127.0.0.1:9876/api/v1/telemetry/notice');
+      expect(init.method).toBe('GET');
+    });
+
+    it('should post the action', async () => {
+      okResponse({ show: false });
+      expect(await client.postTelemetryNotice('off')).toEqual({ show: false });
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('http://127.0.0.1:9876/api/v1/telemetry/notice');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body)).toEqual({ action: 'off' });
+    });
+
+    it('should throw when the relay refuses', async () => {
+      mockError(500, { code: 'DS_INTERNAL_ERROR', error: 'nope' });
+      await expect(client.postTelemetryNotice('off')).rejects.toBeInstanceOf(
+        RelayError,
+      );
+    });
+  });
 });
 
 describe('RelayError', () => {

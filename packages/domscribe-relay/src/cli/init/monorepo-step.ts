@@ -2,7 +2,7 @@
  * Monorepo detection and config file creation step.
  * @module @domscribe/relay/cli/init/monorepo-step
  */
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import * as clack from '@clack/prompts';
@@ -19,9 +19,29 @@ export interface MonorepoResult {
   readonly appRoot: string;
 }
 
+type ExistingConfig =
+  | { kind: 'none' }
+  | { kind: 'readable'; config: Record<string, unknown> }
+  | { kind: 'unusable' };
+
+function readExistingConfig(configPath: string): ExistingConfig {
+  if (!existsSync(configPath)) return { kind: 'none' };
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf-8'));
+    if (typeof parsed !== 'object' || !parsed || Array.isArray(parsed)) {
+      return { kind: 'unusable' };
+    }
+    return { kind: 'readable', config: parsed as Record<string, unknown> };
+  } catch {
+    return { kind: 'unusable' };
+  }
+}
+
 /**
- * Write `domscribe.config.json` at the given directory.
- * Idempotent: skips if file exists and `--force` is not set.
+ * Write `appRoot` into `domscribe.config.json` at the given directory.
+ * Every other key in an existing config is kept, with or without `--force`.
+ * Idempotent: skips if the file already sets `appRoot` and `--force` is not
+ * set. An unreadable or invalid file is never overwritten.
  */
 function writeConfigIfNeeded(
   cwd: string,
@@ -29,13 +49,23 @@ function writeConfigIfNeeded(
   options: InitOptions,
 ): void {
   const configPath = path.join(cwd, PATHS.CONFIG_JSON_FILE);
+  const existing = readExistingConfig(configPath);
 
-  if (existsSync(configPath) && !options.force) {
+  if (existing.kind === 'unusable') {
+    clack.log.error(
+      `${PATHS.CONFIG_JSON_FILE} is not a valid JSON object, so it was left as it is. Please fix or delete it, then run init again.`,
+    );
+    process.exit(1);
+    return;
+  }
+
+  const others = existing.kind === 'readable' ? existing.config : {};
+  if (others['appRoot'] !== undefined && !options.force) {
     clack.log.info(`Config already exists: ${PATHS.CONFIG_JSON_FILE}`);
     return;
   }
 
-  const content = JSON.stringify({ appRoot }, null, 2) + '\n';
+  const content = JSON.stringify({ ...others, appRoot }, null, 2) + '\n';
 
   if (options.dryRun) {
     clack.log.info(`Would write ${PATHS.CONFIG_JSON_FILE}:\n${content.trim()}`);
@@ -43,7 +73,9 @@ function writeConfigIfNeeded(
   }
 
   writeFileSync(configPath, content, 'utf-8');
-  clack.log.success(`Created ${PATHS.CONFIG_JSON_FILE}`);
+  clack.log.success(
+    `${existing.kind === 'none' ? 'Created' : 'Updated'} ${PATHS.CONFIG_JSON_FILE}`,
+  );
 }
 
 /**
@@ -72,9 +104,13 @@ export async function runMonorepoStep(
   // Config already exists — reuse it unless --force
   const existingConfig = findConfigFile(cwd);
   if (existingConfig && !options.force) {
+    // A config without `appRoot` only holds other settings (e.g. telemetry),
+    // so the app root is not set yet and is asked for below.
     const appRoot = loadAppRoot(existingConfig);
-    clack.log.info(`Using existing config: ${path.basename(existingConfig)}`);
-    return { appRoot };
+    if (appRoot !== undefined) {
+      clack.log.info(`Using existing config: ${path.basename(existingConfig)}`);
+      return { appRoot };
+    }
   }
 
   // Interactive prompt

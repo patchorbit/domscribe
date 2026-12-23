@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { NextConfig } from 'next';
 import type { WebpackConfigContext } from 'next/dist/server/config-shared.js';
+import { TELEMETRY_OFF_VARIABLES } from '@domscribe/relay';
 import { withDomscribe, type WebpackConfig } from './with-domscribe.js';
+
+const mockRequire = vi.hoisted(() => vi.fn());
 
 // Mock createRequire so we can control resolve behavior
 vi.mock('node:module', () => ({
   createRequire: () => {
-    const req = Object.assign(() => ({}), {
+    const req = Object.assign(mockRequire, {
       resolve: (specifier: string) => `/resolved/${specifier}`,
     });
     return req;
@@ -38,6 +41,13 @@ function createMockWebpackContext(): WebpackConfigContext {
 }
 
 describe('withDomscribe', () => {
+  const showTelemetryNotice = vi.fn();
+
+  beforeEach(() => {
+    showTelemetryNotice.mockReset();
+    mockRequire.mockReset().mockReturnValue({ showTelemetryNotice });
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -111,6 +121,85 @@ describe('withDomscribe', () => {
       const rules = turbopack['rules'] as Record<string, unknown>;
       expect(rules['*.jsx']).toBeDefined();
       expect(rules['*.tsx']).toBeDefined();
+    });
+  });
+
+  describe('telemetry notice', () => {
+    const { isTTY } = process.stderr;
+
+    beforeEach(() => {
+      for (const name of TELEMETRY_OFF_VARIABLES) vi.stubEnv(name, undefined);
+      process.stderr.isTTY = true;
+    });
+
+    afterEach(() => {
+      process.stderr.isTTY = isTTY;
+    });
+
+    it('should not load the relay without a terminal or an off switch', () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      process.stderr.isTTY = false;
+
+      const result = withDomscribe()({});
+
+      expect(mockRequire).not.toHaveBeenCalled();
+      expect(result.turbopack?.rules?.['*.tsx']).toBeDefined();
+    });
+
+    // The names come from the relay, so this fails if one is missing here.
+    it.each(TELEMETRY_OFF_VARIABLES)(
+      'should let the relay decide without a terminal when %s is set',
+      (name) => {
+        vi.stubEnv('NODE_ENV', 'development');
+        vi.stubEnv(name, '1');
+        process.stderr.isTTY = false;
+
+        withDomscribe()({});
+
+        expect(showTelemetryNotice).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('should show the notice for the project in development', () => {
+      vi.stubEnv('NODE_ENV', 'development');
+
+      withDomscribe()({});
+
+      expect(mockRequire).toHaveBeenCalledExactlyOnceWith('@domscribe/relay');
+      expect(showTelemetryNotice).toHaveBeenCalledExactlyOnceWith({
+        workspaceRoot: process.cwd(),
+      });
+    });
+
+    it.each([undefined, '1'])(
+      'should not show it in a production build (force transform: %s)',
+      (force) => {
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('DOMSCRIBE_FORCE_TRANSFORM', force);
+
+        withDomscribe()({});
+
+        expect(mockRequire).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [
+        'cannot be loaded',
+        () =>
+          mockRequire.mockImplementation(() => {
+            throw new Error('ERR_REQUIRE_ESM');
+          }),
+      ],
+      ['has no notice', () => mockRequire.mockReturnValue({})],
+    ])('should return the config if the relay %s', (_, arrange) => {
+      vi.stubEnv('NODE_ENV', 'development');
+      arrange();
+
+      const result = withDomscribe()({ reactStrictMode: true });
+
+      expect(result.reactStrictMode).toBe(true);
+      expect(result.turbopack?.rules?.['*.tsx']).toBeDefined();
     });
   });
 
@@ -240,6 +329,7 @@ describe('withDomscribe', () => {
         expect(options['debug']).toBe(true);
         expect(options['enabled']).toBe(true);
         expect(options['relay']).toEqual({ port: 4400 });
+        expect(options['bundler']).toBe('turbopack');
         expect(options['overlay']).toBe(true);
         expect(options['autoInitPath']).toBe(
           '/resolved/@domscribe/next/auto-init',
@@ -338,6 +428,7 @@ describe('withDomscribe', () => {
           captureStyles: false,
           runtime: { captureStyles: false },
           autoInitPath: '/resolved/@domscribe/next/auto-init',
+          bundler: 'webpack',
         });
       });
 

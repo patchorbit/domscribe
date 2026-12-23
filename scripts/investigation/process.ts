@@ -32,7 +32,7 @@ export async function runCommand(
 ): Promise<void> {
   await lifecycle.runOwnedBuild(argv[0], argv.slice(1), {
     cwd,
-    env: { ...minimalEnvironment(), CI: '1' },
+    env: { ...minimalEnvironment(), CI: '1', DOMSCRIBE_TELEMETRY: '0' },
     logPath,
     timeoutMs,
     signal,
@@ -64,7 +64,12 @@ export async function startApp(
   const log = openSync(logPath, 'w', 0o600);
   const child = lifecycle.startOwnedProcess(args[0], args.slice(1), {
     cwd,
-    env: { ...minimalEnvironment(), CI: '1', BROWSER: 'none' },
+    env: {
+      ...minimalEnvironment(),
+      CI: '1',
+      BROWSER: 'none',
+      DOMSCRIBE_TELEMETRY: '0',
+    },
     stdio: ['ignore', log, log],
   });
   let spawnError = false;

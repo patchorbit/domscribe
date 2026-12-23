@@ -18,6 +18,21 @@ import { DomscribeWebpackPlugin } from '@domscribe/transform/plugins/webpack';
 import type { NuxtModule } from '@nuxt/schema';
 import type { DomscribeNuxtOptions } from './types.js';
 
+/** Nuxt expands shorthands such as `webpack` to the package name. */
+function toBundler(builder: unknown): 'vite' | 'webpack' | 'other' {
+  switch (builder) {
+    case undefined:
+    case 'vite':
+    case '@nuxt/vite-builder':
+      return 'vite';
+    case 'webpack':
+    case '@nuxt/webpack-builder':
+      return 'webpack';
+    default:
+      return 'other';
+  }
+}
+
 /**
  * The Nuxt module. Use as the default export of @domscribe/nuxt or
  * add to `modules` in nuxt.config with the `domscribe` config key.
@@ -68,6 +83,7 @@ export const domscribeModule: NuxtModule<DomscribeNuxtOptions> =
             host: options.relay?.host,
             bodyLimit: options.relay?.bodyLimit,
             allowedOrigins: options.relay?.allowedOrigins,
+            bundler: toBundler(nuxt.options.builder),
           });
           relayHost = result.host;
           relayPort = result.port;

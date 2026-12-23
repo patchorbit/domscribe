@@ -102,6 +102,11 @@ type AnnotationEvent =
   | {
       type: typeof WS_EVENTS.ANNOTATION_UPDATED;
       data: { id: string; status: AnnotationStatus };
+      /**
+       * Set only by `updateStatus`. Not part of `data`, which is sent to
+       * browsers.
+       */
+      previousStatus?: AnnotationStatus;
     };
 
 /**
@@ -249,6 +254,7 @@ export class AnnotationService {
     this.emit({
       type: WS_EVENTS.ANNOTATION_UPDATED,
       data: { id, status: newStatus },
+      previousStatus: currentStatus,
     });
 
     return annotation;

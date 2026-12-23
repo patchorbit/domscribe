@@ -48,6 +48,11 @@ vi.mock('../version.js', () => ({
 import { isProcessRunning } from './process.js';
 import { RelayHttpClient } from '../client/relay-http-client.js';
 import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createTelemetryHome } from '../telemetry/__test-utils__/telemetry-home.js';
+import { NOTICE_TEXT } from '../telemetry/notice.js';
 
 function createLockData(overrides?: Partial<RelayLock>): RelayLock {
   return {
@@ -192,6 +197,177 @@ describe('RelayControl', () => {
 
       // Assert
       expect(mockLockManager.removeLockFile).toHaveBeenCalled();
+    });
+  });
+
+  describe('ensureRunning telemetry', () => {
+    let app: string;
+    let home: ReturnType<typeof createTelemetryHome>;
+    let stderr: ReturnType<typeof vi.spyOn>;
+    const { isTTY } = process.stderr;
+    const relay = { host: '127.0.0.1', port: 9876 };
+    const printed = () => stderr.mock.calls.map(([text]) => text);
+
+    beforeEach(() => {
+      app = mkdtempSync(path.join(tmpdir(), 'relay-control-'));
+      writeFileSync(
+        path.join(app, 'package.json'),
+        '{"dependencies":{"react":"1"}}',
+      );
+      home = createTelemetryHome();
+      // The notice uses the class's own `write`, not one patched on stderr.
+      stderr = vi
+        .spyOn(Object.getPrototypeOf(process.stderr), 'write')
+        .mockReturnValue(true);
+      process.stderr.isTTY = true;
+      vi.mocked(isProcessRunning).mockReturnValue(true);
+      vi.mocked(RelayHttpClient).mockImplementation(function () {
+        return {
+          getHealth: vi.fn().mockResolvedValue({
+            status: 'healthy',
+            pid: 1234,
+            nonce: 'test-nonce',
+            workspaceRoot: app,
+            version: '1.0.0',
+          }),
+          shutdown: vi.fn(),
+        } as unknown as RelayHttpClient;
+      } as unknown as typeof RelayHttpClient);
+    });
+
+    afterEach(() => {
+      process.stderr.isTTY = isTTY;
+      stderr.mockRestore();
+      home.cleanup();
+      rmSync(app, { recursive: true, force: true });
+    });
+
+    const alreadyRunning = () =>
+      mockLockManager.getLockData.mockReturnValue(
+        createLockData({ workspaceRoot: app }),
+      );
+
+    it('should record the bundler and show the notice for a running relay', async () => {
+      alreadyRunning();
+
+      const result = await new RelayControl(app).ensureRunning({
+        bundler: 'vite',
+      });
+
+      expect(result).toEqual(relay);
+      expect(spawn).not.toHaveBeenCalled();
+      expect(home.store.read()?.pending).toMatchObject({
+        bundlers: ['vite'],
+        frameworks: ['react'],
+      });
+      expect(printed()).toEqual([NOTICE_TEXT]);
+    });
+
+    it('should do the same for a relay it just started', async () => {
+      vi.mocked(spawn).mockImplementationOnce(() => {
+        alreadyRunning();
+        return { pid: 1234, unref: vi.fn() } as unknown as ReturnType<
+          typeof spawn
+        >;
+      });
+
+      const result = await new RelayControl(app).ensureRunning({
+        bundler: 'webpack',
+      });
+
+      expect(result).toEqual(relay);
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(home.store.read()?.pending.bundlers).toEqual(['webpack']);
+      expect(printed()).toEqual([NOTICE_TEXT]);
+    });
+
+    it('should show the notice once when several plugins start together', async () => {
+      alreadyRunning();
+
+      await Promise.all(
+        (['vite', 'webpack', 'turbopack'] as const).map((bundler) =>
+          new RelayControl(app).ensureRunning({ bundler }),
+        ),
+      );
+
+      expect(printed()).toEqual([NOTICE_TEXT]);
+    });
+
+    it('should print and record nothing without a bundler', async () => {
+      alreadyRunning();
+
+      await new RelayControl(app).ensureRunning({});
+
+      expect(printed()).toEqual([]);
+      expect(existsSync(home.configDir)).toBe(false);
+    });
+
+    it('should print and record nothing when the relay does not start', async () => {
+      vi.mocked(spawn).mockReturnValueOnce({
+        unref: vi.fn(),
+      } as unknown as ReturnType<typeof spawn>);
+
+      await expect(
+        new RelayControl(app).ensureRunning({ bundler: 'vite' }),
+      ).rejects.toThrow('Failed to spawn relay');
+
+      expect(printed()).toEqual([]);
+      expect(existsSync(home.configDir)).toBe(false);
+    });
+
+    it('should block sending when the environment says off', async () => {
+      alreadyRunning();
+      vi.stubEnv('DO_NOT_TRACK', '1');
+
+      await new RelayControl(app).ensureRunning({ bundler: 'vite' });
+
+      expect(printed()).toEqual([]);
+      expect(home.store.read()?.blockedUntil).toBeDefined();
+      expect(home.store.read()?.pending.bundlers).toEqual([]);
+    });
+
+    it('should block sending without a bundler too', async () => {
+      alreadyRunning();
+      vi.stubEnv('DO_NOT_TRACK', '1');
+
+      await new RelayControl(app).ensureRunning();
+
+      expect(printed()).toEqual([]);
+      expect(home.store.read()?.blockedUntil).toBeDefined();
+    });
+
+    it('should block sending even if the relay does not start', async () => {
+      vi.stubEnv('DO_NOT_TRACK', '1');
+      vi.mocked(spawn).mockReturnValueOnce({
+        unref: vi.fn(),
+      } as unknown as ReturnType<typeof spawn>);
+
+      await expect(
+        new RelayControl(app).ensureRunning({ bundler: 'vite' }),
+      ).rejects.toThrow('Failed to spawn relay');
+
+      expect(home.store.read()?.blockedUntil).toBeDefined();
+    });
+
+    it('should not show the notice in a production build', async () => {
+      alreadyRunning();
+      vi.stubEnv('NODE_ENV', 'production');
+
+      await new RelayControl(app).ensureRunning({ bundler: 'webpack' });
+
+      expect(printed()).toEqual([]);
+    });
+
+    it('should return the relay when telemetry cannot save anything', async () => {
+      alreadyRunning();
+      writeFileSync(home.configDir, 'a file');
+
+      const result = await new RelayControl(app).ensureRunning({
+        bundler: 'vite',
+      });
+
+      expect(result).toEqual(relay);
+      expect(printed()).toEqual([]);
     });
   });
 

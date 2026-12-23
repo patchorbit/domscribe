@@ -336,29 +336,32 @@ Pluggable transport layer for runtime ↔ overlay communication:
 
 #### CLI
 
-| Command            | Description                                 |
-| ------------------ | ------------------------------------------- |
-| `domscribe serve`  | Start relay server                          |
-| `domscribe init`   | Initialize workspace (create `.domscribe/`) |
-| `domscribe status` | Check relay daemon status                   |
-| `domscribe stop`   | Stop relay daemon                           |
-| `domscribe-mcp`    | Run as MCP server (stdio transport)         |
+| Command               | Description                                                             |
+| --------------------- | ----------------------------------------------------------------------- |
+| `domscribe serve`     | Start relay server                                                      |
+| `domscribe init`      | Initialize workspace (create `.domscribe/`)                             |
+| `domscribe status`    | Check relay daemon status                                               |
+| `domscribe stop`      | Stop relay daemon                                                       |
+| `domscribe-mcp`       | Run as MCP server (stdio transport)                                     |
+| `domscribe telemetry` | Show or change usage telemetry settings (`status`, `show`, `on`, `off`) |
 
 #### REST API Endpoints
 
-| Method   | Path                                 | Description                                 |
-| -------- | ------------------------------------ | ------------------------------------------- |
-| `GET`    | `/api/status`                        | Server status + manifest stats              |
-| `GET`    | `/api/health`                        | Health check                                |
-| `GET`    | `/api/annotations`                   | List all annotations                        |
-| `GET`    | `/api/annotations/:id`               | Get annotation by ID                        |
-| `POST`   | `/api/annotations`                   | Create annotation                           |
-| `PATCH`  | `/api/annotations/:id`               | Update annotation                           |
-| `DELETE` | `/api/annotations/:id`               | Delete annotation                           |
-| `GET`    | `/api/manifest`                      | Query manifest entries                      |
-| `GET`    | `/api/manifest/:id`                  | Resolve single entry                        |
-| `POST`   | `/api/v1/manifest/resolve-by-source` | Query manifest + runtime by source location |
-| `GET`    | `/ws`                                | WebSocket upgrade                           |
+| Method   | Path                                 | Description                                          |
+| -------- | ------------------------------------ | ---------------------------------------------------- |
+| `GET`    | `/api/status`                        | Server status + manifest stats                       |
+| `GET`    | `/api/health`                        | Health check                                         |
+| `GET`    | `/api/annotations`                   | List all annotations                                 |
+| `GET`    | `/api/annotations/:id`               | Get annotation by ID                                 |
+| `POST`   | `/api/annotations`                   | Create annotation                                    |
+| `PATCH`  | `/api/annotations/:id`               | Update annotation                                    |
+| `DELETE` | `/api/annotations/:id`               | Delete annotation                                    |
+| `GET`    | `/api/manifest`                      | Query manifest entries                               |
+| `GET`    | `/api/manifest/:id`                  | Resolve single entry                                 |
+| `POST`   | `/api/v1/manifest/resolve-by-source` | Query manifest + runtime by source location          |
+| `GET`    | `/api/v1/telemetry/notice`           | Whether the overlay should show the telemetry notice |
+| `POST`   | `/api/v1/telemetry/notice`           | Record that it was shown, or turn telemetry off      |
+| `GET`    | `/ws`                                | WebSocket upgrade                                    |
 
 #### WebSocket Events
 
@@ -400,6 +403,7 @@ Pluggable transport layer for runtime ↔ overlay communication:
 - **RelayControl.ensureRunning():** Start if not running, return host:port
 - **Health check:** HTTP polling with 500ms timeout, 5s max wait
 - **Graceful shutdown:** SIGTERM handler releases lock + closes connections
+- **Usage report:** Checks 30 seconds after start, then hourly, whether the weekly anonymous report is due. See [Network Isolation](#113-network-isolation)
 
 #### Client Libraries
 
@@ -1221,13 +1225,16 @@ Nx Task Runner (controls fixture-level parallelism)
 
 ### Environment Variables
 
-| Variable                    | Purpose                                       |
-| --------------------------- | --------------------------------------------- |
-| `FIXTURE_ID`                | Filter tests to specific fixture              |
-| `SKIP_SETUP`                | Skip Verdaccio + build + publish pipeline     |
-| `SKIP_PUBLISH`              | Skip build/version/publish, only install      |
-| `SKIP_INSTALL`              | Skip fixture install, only build/publish      |
-| `DOMSCRIBE_FORCE_TRANSFORM` | Force transform in non-dev builds (Next/Nuxt) |
+| Variable                       | Purpose                                                             |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `FIXTURE_ID`                   | Filter tests to specific fixture                                    |
+| `SKIP_SETUP`                   | Skip Verdaccio + build + publish pipeline                           |
+| `SKIP_PUBLISH`                 | Skip build/version/publish, only install                            |
+| `SKIP_INSTALL`                 | Skip fixture install, only build/publish                            |
+| `DOMSCRIBE_FORCE_TRANSFORM`    | Force transform in non-dev builds (Next/Nuxt)                       |
+| `DOMSCRIBE_TELEMETRY`          | Set to `0` to turn usage telemetry off                              |
+| `DOMSCRIBE_TELEMETRY_ENDPOINT` | Send reports to another URL, for tests                              |
+| `DOMSCRIBE_TELEMETRY_DELAY_MS` | Change the 30-second wait before the relay's first check, for tests |
 
 ---
 
@@ -1247,7 +1254,9 @@ Nx Task Runner (controls fixture-level parallelism)
 
 ### 11.3 Network Isolation
 
-- Relay server binds to `localhost` only (not exposed to network)
+- Relay server binds to `localhost` by default (not exposed to network)
+- The relay makes one kind of outbound request: an anonymous usage report, sent to `telemetry.domscribe.com` over HTTPS at most once a week per machine. Nothing is sent in the 7 days after the notice is first shown, when CI is detected, or when telemetry is turned off. [TELEMETRY.md](./TELEMETRY.md) lists every field
+- The browser, the bundler plugins and the MCP server send no telemetry. The plugins and the MCP server only add to a local count in the user's config directory
 - WebSocket connections are local-only
 - MCP server uses stdio transport (no network exposure)
 - Verdaccio local registry binds to `[::1]` (IPv6 localhost)

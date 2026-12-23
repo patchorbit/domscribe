@@ -10,3 +10,4 @@ export {
 } from './status-handler.js';
 export { registerHealthHandler } from './health-handler.js';
 export { registerShutdownHandler } from './shutdown-handler.js';
+export { registerTelemetryHandlers } from './telemetry-handler.js';

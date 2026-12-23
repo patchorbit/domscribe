@@ -70,6 +70,9 @@ export function buildAgentArguments(input: {
       '-c',
       'mcp_servers.domscribe.args=' +
         JSON.stringify(['--input-type=module', '-e', shim]),
+      // Codex gives MCP servers only a few of its own variables.
+      '-c',
+      'mcp_servers.domscribe.env.DOMSCRIBE_TELEMETRY="0"',
     );
   }
   return [

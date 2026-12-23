@@ -220,6 +220,7 @@ export async function runRepairExperiment({
   save();
   const serverEnv = {
     ...process.env,
+    DOMSCRIBE_TELEMETRY: '0',
     VITE_DOMSCRIBE: condition === 'domscribe' ? '1' : '0',
     NODE_OPTIONS: '--max-old-space-size=4096',
   };
@@ -365,6 +366,9 @@ export async function runRepairExperiment({
         `mcp_servers.domscribe.command=${JSON.stringify(process.execPath)}`,
         '-c',
         `mcp_servers.domscribe.args=${JSON.stringify(args)}`,
+        // Codex gives MCP servers only a few of its own variables.
+        '-c',
+        'mcp_servers.domscribe.env.DOMSCRIBE_TELEMETRY="0"',
       );
     }
     const prompt =

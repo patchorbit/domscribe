@@ -328,6 +328,32 @@ export const ManifestStatsResponseSchema = z.object({
 export type ManifestStatsResponse = z.infer<typeof ManifestStatsResponseSchema>;
 
 /* =============================
+ * Telemetry - Notice
+ * ============================= */
+export const TelemetryNoticeActionSchema = z.enum(['shown', 'off']);
+export type TelemetryNoticeAction = z.infer<typeof TelemetryNoticeActionSchema>;
+
+export const TelemetryNoticeRequestBodySchema = z.object({
+  action: TelemetryNoticeActionSchema.describe(
+    'shown: the card is visible. off: turn telemetry off.',
+  ),
+});
+export type TelemetryNoticeRequestBody = z.infer<
+  typeof TelemetryNoticeRequestBodySchema
+>;
+
+export const TelemetryNoticeResponseSchema = z.object({
+  show: z.boolean().describe('Whether the overlay should show the card'),
+  sent: z
+    .boolean()
+    .optional()
+    .describe('Whether this install has already sent a report'),
+});
+export type TelemetryNoticeResponse = z.infer<
+  typeof TelemetryNoticeResponseSchema
+>;
+
+/* =============================
  * Health
  * ============================= */
 export const HealthResponseSchema = z.object({

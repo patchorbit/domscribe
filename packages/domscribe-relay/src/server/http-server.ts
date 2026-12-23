@@ -9,10 +9,12 @@ import { TargetsQueryRoute } from './routes/v1/targets-query.route.js';
 import Fastify, { type FastifyInstance, type FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import {
+  AnnotationStatusEnum,
   HTTP_STATUS,
   DEFAULT_CONFIG,
   DomscribeErrorCode,
   PATHS,
+  WS_EVENTS,
 } from '@domscribe/core';
 import path from 'path';
 import { ManifestReader } from '@domscribe/manifest';
@@ -27,6 +29,7 @@ import {
   registerStatusHandler,
   registerHealthHandler,
   registerShutdownHandler,
+  registerTelemetryHandlers,
 } from './handlers/index.js';
 import { createWSServer, type WSServer } from './ws-server.js';
 import {
@@ -39,6 +42,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
+import { recordUsage } from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 import { createRequestGuard } from './request-guard.js';
 
@@ -148,6 +152,16 @@ export async function createRelayServer(
     });
   });
 
+  // Error handler. Set before the routes, which keep the handler they find.
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
+    const statusCode = error.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR;
+    reply.status(statusCode).send({
+      error: error.message,
+      code: DomscribeErrorCode.DS_INTERNAL_ERROR,
+      statusCode,
+    });
+  });
+
   // Register CORS plugin (origins are already restricted by the guard above)
   await app.register(cors, {
     origin: true,
@@ -172,6 +186,7 @@ export async function createRelayServer(
   registerStatusHandler(app, manifestReader, annotationService, statusOptions);
   registerManifestHandlers(app, manifestReader);
   registerAnnotationHandlers(app, annotationService, manifestReader);
+  registerTelemetryHandlers(app, { workspaceRoot });
 
   // Create WebSocket server
   const ws = await createWSServer({
@@ -181,6 +196,20 @@ export async function createRelayServer(
     debug,
   });
 
+  // Count annotations for the anonymous usage report
+  const unsubscribeUsage = annotationService.onEvent((event) => {
+    if (event.type === WS_EVENTS.ANNOTATION_CREATED) {
+      recordUsage({ created: 1 }, { workspaceRoot });
+    } else if (
+      event.data.status === AnnotationStatusEnum.PROCESSED &&
+      // Editing an annotation that is already processed also emits an update.
+      event.previousStatus !== undefined &&
+      event.previousStatus !== AnnotationStatusEnum.PROCESSED
+    ) {
+      recordUsage({ resolved: 1 }, { workspaceRoot });
+    }
+  });
+
   // Register routes that depend on WebSocket server
   registerRoute(QueryBySourceRoute, { app, manifestReader, wsServer: ws });
   TargetsQueryRoute.register({ app, wsServer: ws });
@@ -188,16 +217,6 @@ export async function createRelayServer(
   const verifyService = new VerifyService(ws, annotationService);
   registerRoute(VerifyBaselineRoute, { app, verifyService });
   registerRoute(VerifyCheckRoute, { app, verifyService });
-
-  // Error handler
-  app.setErrorHandler((error: FastifyError, _request, reply) => {
-    const statusCode = error.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR;
-    reply.status(statusCode).send({
-      error: error.message,
-      code: DomscribeErrorCode.DS_INTERNAL_ERROR,
-      statusCode,
-    });
-  });
 
   return {
     app,
@@ -233,6 +252,7 @@ export async function createRelayServer(
     },
 
     async stop() {
+      unsubscribeUsage();
       ws.close();
       manifestReader.close();
       await app.close();

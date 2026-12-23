@@ -41,8 +41,7 @@ interface DomscribeReactPluginOptions {
   debug?: boolean;
   relay?: { autoStart?: boolean; port?: number; host?: string };
   overlay?:
-    | boolean
-    | { initialMode?: 'collapsed' | 'expanded'; debug?: boolean };
+    boolean | { initialMode?: 'collapsed' | 'expanded'; debug?: boolean };
   captureStyles?: boolean;
 
   // React-specific
@@ -97,6 +96,11 @@ Hooks use semantic names based on their inferred type: `state_0`, `ref_0`, `memo
 - `@domscribe/react/vite` — Vite plugin with React adapter
 - `@domscribe/react/webpack` — Webpack plugin with React adapter
 - `@domscribe/react/auto-init` — Auto-initialization module
+
+## Telemetry
+
+From version 0.9.0, Domscribe sends an anonymous usage report, at most once a week, starting 7 days after a notice is shown. Run `npx domscribe telemetry off` to turn it off.
+See [TELEMETRY.md](https://github.com/patchorbit/domscribe/blob/main/TELEMETRY.md) for every field and the other ways to turn it off.
 
 ---
 

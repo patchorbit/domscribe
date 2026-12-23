@@ -69,10 +69,55 @@ export function withDomscribe(
       process.env.NODE_ENV !== 'production' ||
       !!process.env.DOMSCRIBE_FORCE_TRANSFORM;
 
+    if (process.env.NODE_ENV !== 'production') showNotice();
+
     return enabled
       ? applyDevTransforms(nextConfig, options)
       : applyProductionAliases(nextConfig);
   };
+}
+
+/**
+ * Variables that may turn telemetry off. Only their presence is checked here;
+ * `@domscribe/relay` decides what they mean. A test fails if one that
+ * the relay knows is missing.
+ */
+const TELEMETRY_VARIABLES = [
+  'DOMSCRIBE_TELEMETRY',
+  'DO_NOT_TRACK',
+  'CI',
+  'GITHUB_ACTIONS',
+  'GITLAB_CI',
+  'BUILDKITE',
+  'CIRCLECI',
+  'JENKINS_URL',
+  'TF_BUILD',
+  'TEAMCITY_VERSION',
+  'CODEBUILD_BUILD_ID',
+  'VERCEL',
+  'NETLIFY',
+];
+
+/**
+ * Turbopack runs the loader in workers that may have no terminal, so show the
+ * telemetry notice from here too. It is printed once per machine.
+ */
+function showNotice(): void {
+  // Loading the relay is slow, and Next.js runs this in several processes.
+  if (
+    !process.stderr.isTTY &&
+    !TELEMETRY_VARIABLES.some((name) => process.env[name])
+  ) {
+    return;
+  }
+  try {
+    const relay = esmRequire(
+      '@domscribe/relay',
+    ) as typeof import('@domscribe/relay');
+    relay.showTelemetryNotice({ workspaceRoot: process.cwd() });
+  } catch {
+    // Older Node versions cannot `require` an ES module.
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +264,7 @@ function buildTurbopackConfig(
     captureStyles: options.captureStyles,
     runtime: options.runtime as JSONValue,
     autoInitPath: resolveAutoInitPath(),
+    bundler: 'turbopack',
   };
 
   // Run the loader for ALL compilations (server + client).
@@ -312,6 +358,7 @@ function buildWebpackFn(
     captureStyles: options.captureStyles,
     runtime: options.runtime as JSONValue,
     autoInitPath: resolveAutoInitPath(),
+    bundler: 'webpack',
   };
 
   return (config: WebpackConfig, context: WebpackConfigContext) => {

@@ -92,9 +92,19 @@ describe('loadAppRoot', () => {
     expect(result).toBe('/monorepo/frontend');
   });
 
-  it('should throw on missing appRoot field', () => {
+  it('should return undefined when appRoot is not set', () => {
     // Arrange
-    vi.mocked(readFileSync).mockReturnValue(JSON.stringify({}));
+    vi.mocked(readFileSync).mockReturnValue(
+      JSON.stringify({ telemetry: false }),
+    );
+
+    // Act & Assert
+    expect(loadAppRoot('/project/domscribe.config.json')).toBeUndefined();
+  });
+
+  it('should throw when appRoot is not a string', () => {
+    // Arrange
+    vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ appRoot: 3 }));
 
     // Act & Assert
     expect(() => loadAppRoot('/project/domscribe.config.json')).toThrow();

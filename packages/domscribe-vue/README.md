@@ -41,8 +41,7 @@ interface DomscribeVuePluginOptions {
   debug?: boolean;
   relay?: { autoStart?: boolean; port?: number; host?: string };
   overlay?:
-    | boolean
-    | { initialMode?: 'collapsed' | 'expanded'; debug?: boolean };
+    boolean | { initialMode?: 'collapsed' | 'expanded'; debug?: boolean };
   captureStyles?: boolean;
 
   // Vue-specific
@@ -81,6 +80,11 @@ compute per-property deltas after an edit. Off by default in v0.x.
 - `@domscribe/vue/vite` — Vite plugin with Vue adapter
 - `@domscribe/vue/webpack` — Webpack plugin with Vue adapter
 - `@domscribe/vue/auto-init` — Auto-initialization module
+
+## Telemetry
+
+From version 0.9.0, Domscribe sends an anonymous usage report, at most once a week, starting 7 days after a notice is shown. Run `npx domscribe telemetry off` to turn it off.
+See [TELEMETRY.md](https://github.com/patchorbit/domscribe/blob/main/TELEMETRY.md) for every field and the other ways to turn it off.
 
 ---
 

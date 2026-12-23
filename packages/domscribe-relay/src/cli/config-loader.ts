@@ -32,10 +32,13 @@ export function findConfigFile(dir: string): string | undefined {
 /**
  * Read a `domscribe.config.json` and resolve the `appRoot` to an absolute path
  * relative to the config file's directory.
+ * Returns `undefined` if the config does not set `appRoot`.
  */
-export function loadAppRoot(configPath: string): string {
+export function loadAppRoot(configPath: string): string | undefined {
   const raw = readFileSync(configPath, 'utf-8');
   const parsed = JSON.parse(raw) as unknown;
   const config = DomscribeConfigSchema.parse(parsed);
-  return path.resolve(path.dirname(configPath), config.appRoot);
+  return config.appRoot === undefined
+    ? undefined
+    : path.resolve(path.dirname(configPath), config.appRoot);
 }
