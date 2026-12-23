@@ -137,17 +137,22 @@ export class DsTelemetryNotice extends LitElement {
 
   /** Runs after each render, so `shown` is posted only once the card is drawn. */
   override updated() {
-    if (this.phase !== 'hidden' && !this.isCapturing())
-      this.reportWhenVisible();
+    this.reportWhenVisible();
   }
 
-  private isCapturing() {
-    return this.storeController.state.mode === 'capturing';
+  /** The picker takes the whole screen, so the card must not be in it. */
+  private isCardHidden() {
+    return (
+      this.phase === 'hidden' || this.storeController.state.mode === 'capturing'
+    );
   }
 
-  /** The 7-day clock starts only once a person can see the card. */
+  /**
+   * The 7-day clock starts only once a person can see the card. It may have
+   * been closed or hidden while this waited for the page to be visible.
+   */
   private reportWhenVisible = () => {
-    if (this.reportedShown) return;
+    if (this.reportedShown || this.isCardHidden()) return;
     if (document.visibilityState !== 'visible') {
       document.addEventListener('visibilitychange', this.reportWhenVisible, {
         once: true,
@@ -169,13 +174,7 @@ export class DsTelemetryNotice extends LitElement {
   }
 
   override render() {
-    // The picker takes the whole screen, so the card must not be in it.
-    if (
-      this.phase === 'hidden' ||
-      this.storeController.state.mode === 'capturing'
-    ) {
-      return nothing;
-    }
+    if (this.isCardHidden()) return nothing;
 
     return html`
       <section class="card" role="region" aria-label="Domscribe telemetry">

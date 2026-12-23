@@ -129,6 +129,50 @@ describe('ds-telemetry-notice', () => {
     expect(postNotice).toHaveBeenCalledWith('shown');
   });
 
+  it.each([
+    [
+      'was closed',
+      async (element: DsTelemetryNotice) => {
+        button(element, 'OK')?.click();
+        await element.updateComplete;
+      },
+    ],
+    [
+      'is hidden while capturing',
+      async () => {
+        store.state = { mode: 'capturing' };
+      },
+    ],
+  ])(
+    'should not post shown when the page becomes visible but the card %s',
+    async (_name, hideCard) => {
+      visibility = 'hidden';
+      const element = await mount();
+      await hideCard(element);
+
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(postNotice).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should post shown when capturing ends, if the page became visible during it', async () => {
+    visibility = 'hidden';
+    const element = await mount();
+    store.state = { mode: 'capturing' };
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    store.state = { mode: 'collapsed' };
+    element.requestUpdate();
+    await element.updateComplete;
+
+    expect(card(element)).not.toBeNull();
+    expect(postNotice).toHaveBeenCalledTimes(1);
+    expect(postNotice).toHaveBeenCalledWith('shown');
+  });
+
   it('should not show a card or ask the relay in an automated browser', async () => {
     vi.stubGlobal('navigator', { ...navigator, webdriver: true });
     const element = document.createElement('ds-telemetry-notice');
