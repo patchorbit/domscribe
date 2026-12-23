@@ -66,6 +66,13 @@ describe('runInitWizard', () => {
     expect(showTelemetryNotice).toHaveBeenCalledBefore(vi.mocked(clack.outro));
   });
 
+  it('should not show the notice, or save that it was shown, in a dry run', async () => {
+    await runInitWizard({ ...baseOptions, dryRun: true });
+
+    expect(showTelemetryNotice).not.toHaveBeenCalled();
+    expect(clack.outro).toHaveBeenCalled();
+  });
+
   it('should call steps in order: agent → monorepo → framework → gitignore', async () => {
     // Arrange
     const callOrder: string[] = [];

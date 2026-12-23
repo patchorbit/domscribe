@@ -275,6 +275,42 @@ describe('agent telemetry', () => {
   });
 });
 
+describe('dormant mode telemetry', () => {
+  let home: ReturnType<typeof createTelemetryHome>;
+
+  beforeEach(() => {
+    home = createTelemetryHome();
+  });
+  afterEach(() => {
+    home.cleanup();
+  });
+
+  async function connect() {
+    const adapter = new McpAdapter({ mode: 'dormant', cwd: tmpdir() });
+    await adapter.start();
+    (
+      adapter as unknown as {
+        server: { server: { oninitialized?: () => void } };
+      }
+    ).server.server.oninitialized?.();
+  }
+
+  it('should record nothing outside a Domscribe project', async () => {
+    await connect();
+
+    expect(existsSync(home.configDir)).toBe(false);
+  });
+
+  it('should still block sending when the environment says off', async () => {
+    vi.stubEnv('DO_NOT_TRACK', '1');
+
+    await connect();
+
+    expect(home.store.read()?.blockedUntil).toBeDefined();
+    expect(home.store.read()?.pending.days).toEqual([]);
+  });
+});
+
 describe('createMcpAdapter', () => {
   it('should return an McpAdapter instance for active mode', () => {
     const adapter = createMcpAdapter({

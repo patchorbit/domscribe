@@ -10,7 +10,12 @@ export const TELEMETRY_FRAMEWORKS = [
   'vue',
   'other',
 ] as const;
-export const TELEMETRY_BUNDLERS = ['vite', 'webpack', 'turbopack'] as const;
+export const TELEMETRY_BUNDLERS = [
+  'vite',
+  'webpack',
+  'turbopack',
+  'other',
+] as const;
 export const TELEMETRY_AGENTS = [
   'claude-code',
   'codex',

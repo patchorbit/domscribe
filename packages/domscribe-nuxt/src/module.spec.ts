@@ -7,7 +7,7 @@ interface MockNuxt {
   options: {
     dev: boolean;
     rootDir: string;
-    builder: string;
+    builder?: unknown;
     vite: { optimizeDeps?: { exclude?: string[] } };
     app: {
       head: {
@@ -241,6 +241,11 @@ describe('domscribeModule', () => {
         // Nuxt expands 'webpack' to the package name before modules run.
         ['@nuxt/webpack-builder', 'webpack'],
         ['webpack', 'webpack'],
+        [undefined, 'vite'],
+        ['@nuxt/rspack-builder', 'other'],
+        ['rspack', 'other'],
+        ['@nuxt/rsbuild-builder', 'other'],
+        [{ bundle: () => undefined }, 'other'],
       ])('should report builder %s as %s', async (builder, bundler) => {
         await callSetup({ relay: {} }, createMockNuxt({ builder }));
 

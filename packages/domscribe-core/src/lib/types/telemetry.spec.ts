@@ -33,6 +33,15 @@ describe('telemetry report schema', () => {
     expect(TelemetryReportSchema.parse(report())).toEqual(report());
   });
 
+  it('knows every bundler, with "other" last', () => {
+    expect(TELEMETRY_BUNDLERS).toEqual([
+      'vite',
+      'webpack',
+      'turbopack',
+      'other',
+    ]);
+  });
+
   it.each([
     ['an extra field', { path: '/x' }],
     ['an unknown agent', { agents: ['my-agent'] }],

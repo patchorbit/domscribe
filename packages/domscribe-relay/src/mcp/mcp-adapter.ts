@@ -10,7 +10,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpToolDefinition } from './tools/tool.defs.js';
 import { McpPromptDefinition } from './prompts/prompt.defs.js';
 import { RelayHttpClient } from '../client/relay-http-client.js';
-import { detectAgent, recordUsage } from '../telemetry/index.js';
+import {
+  detectAgent,
+  recordUsage,
+  stopSendingIfEnvironmentOff,
+} from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 import { DormantStatusTool } from './tools/dormant-status.tool.js';
 
@@ -76,10 +80,12 @@ export type McpAdapterOptions =
 export class McpAdapter {
   private server: McpServer;
   private debug: boolean;
+  private readonly mode: McpAdapterOptions['mode'];
   private readonly workspaceRoot: string;
 
   constructor(options: McpAdapterOptions) {
     this.debug = options.debug ?? false;
+    this.mode = options.mode;
     this.workspaceRoot =
       options.mode === 'active' ? options.workspaceRoot : options.cwd;
 
@@ -201,7 +207,12 @@ export class McpAdapter {
   }
 
   async start(): Promise<void> {
-    this.recordAgentOnConnect();
+    if (this.mode === 'active') {
+      this.recordAgentOnConnect();
+    } else {
+      // Outside a Domscribe project there is no usage to record.
+      stopSendingIfEnvironmentOff({ workspaceRoot: this.workspaceRoot });
+    }
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
 

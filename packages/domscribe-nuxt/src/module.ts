@@ -18,9 +18,19 @@ import { DomscribeWebpackPlugin } from '@domscribe/transform/plugins/webpack';
 import type { NuxtModule } from '@nuxt/schema';
 import type { DomscribeNuxtOptions } from './types.js';
 
-/** Nuxt expands the `webpack` shorthand to its package name. */
-function usesWebpack(builder: unknown): boolean {
-  return builder === 'webpack' || builder === '@nuxt/webpack-builder';
+/** Nuxt expands shorthands such as `webpack` to the package name. */
+function toBundler(builder: unknown): 'vite' | 'webpack' | 'other' {
+  switch (builder) {
+    case undefined:
+    case 'vite':
+    case '@nuxt/vite-builder':
+      return 'vite';
+    case 'webpack':
+    case '@nuxt/webpack-builder':
+      return 'webpack';
+    default:
+      return 'other';
+  }
 }
 
 /**
@@ -73,7 +83,7 @@ export const domscribeModule: NuxtModule<DomscribeNuxtOptions> =
             host: options.relay?.host,
             bodyLimit: options.relay?.bodyLimit,
             allowedOrigins: options.relay?.allowedOrigins,
-            bundler: usesWebpack(nuxt.options.builder) ? 'webpack' : 'vite',
+            bundler: toBundler(nuxt.options.builder),
           });
           relayHost = result.host;
           relayPort = result.port;

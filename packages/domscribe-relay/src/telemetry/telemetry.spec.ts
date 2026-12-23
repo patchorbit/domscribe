@@ -468,6 +468,12 @@ describe('telemetry', () => {
       });
     });
 
+    it('should report the bundler "other"', () => {
+      recordUsage({ bundler: 'other' }, context());
+
+      expect(buildReport(context())?.bundlers).toEqual(['other']);
+    });
+
     it('should ignore unknown bundlers and invalid counts', () => {
       recordUsage(
         { bundler: 'acme-pack', created: NaN, resolved: -3 },

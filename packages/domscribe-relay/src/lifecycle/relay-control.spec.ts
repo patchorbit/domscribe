@@ -323,6 +323,29 @@ describe('RelayControl', () => {
       expect(home.store.read()?.pending.bundlers).toEqual([]);
     });
 
+    it('should block sending without a bundler too', async () => {
+      alreadyRunning();
+      vi.stubEnv('DO_NOT_TRACK', '1');
+
+      await new RelayControl(app).ensureRunning();
+
+      expect(printed()).toEqual([]);
+      expect(home.store.read()?.blockedUntil).toBeDefined();
+    });
+
+    it('should block sending even if the relay does not start', async () => {
+      vi.stubEnv('DO_NOT_TRACK', '1');
+      vi.mocked(spawn).mockReturnValueOnce({
+        unref: vi.fn(),
+      } as unknown as ReturnType<typeof spawn>);
+
+      await expect(
+        new RelayControl(app).ensureRunning({ bundler: 'vite' }),
+      ).rejects.toThrow('Failed to spawn relay');
+
+      expect(home.store.read()?.blockedUntil).toBeDefined();
+    });
+
     it('should not show the notice in a production build', async () => {
       alreadyRunning();
       vi.stubEnv('NODE_ENV', 'production');

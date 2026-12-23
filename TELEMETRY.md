@@ -14,7 +14,7 @@ At most one report per machine per week. It covers all projects on that machine.
 | `schema`               | `1`                                                                    | Lets the collector tell report formats apart.                           |
 | `version`              | A Domscribe version, such as `0.9.0`                                   | Shows which releases are in use.                                        |
 | `frameworks`           | `next`, `nuxt`, `react`, `vue`, `other`                                | Shows which frameworks to support first.                                |
-| `bundlers`             | `vite`, `webpack`, `turbopack`                                         | Shows which bundlers to support first.                                  |
+| `bundlers`             | `vite`, `webpack`, `turbopack`, `other`                                | Shows which bundlers to support first.                                  |
 | `agents`               | `claude-code`, `codex`, `copilot`, `cursor`, `gemini`, `kiro`, `other` | Shows which coding agents people use. Unknown ones are sent as `other`. |
 | `os`                   | `linux`, `macos`, `windows`, `other`                                   | Shows which systems to test on.                                         |
 | `node`                 | The Node.js major version, such as `24`                                | Shows which Node.js versions to support.                                |

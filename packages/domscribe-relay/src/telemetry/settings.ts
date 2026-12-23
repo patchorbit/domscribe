@@ -39,6 +39,14 @@ const CI_VARIABLES = [
   'NETLIFY',
 ] as const;
 
+/** Every environment variable that can turn telemetry off. */
+export const TELEMETRY_OFF_VARIABLES = [
+  'DOMSCRIBE_TELEMETRY',
+  'DO_NOT_TRACK',
+  'CI',
+  ...CI_VARIABLES,
+] as const;
+
 /** Whether telemetry is on for this process, and the first reason if not. */
 export function getTelemetryStatus(
   ctx: TelemetryContext = {},

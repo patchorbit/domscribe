@@ -9,4 +9,5 @@ export { RelayControl } from './lifecycle/relay-control.js';
 export {
   showTelemetryNotice,
   stopSendingIfEnvironmentOff,
+  TELEMETRY_OFF_VARIABLES,
 } from './telemetry/index.js';

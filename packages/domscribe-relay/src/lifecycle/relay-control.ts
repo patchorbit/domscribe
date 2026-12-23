@@ -13,7 +13,11 @@ import { RelayHttpClient } from '../client/relay-http-client.js';
 import { RelayLock, RelayLockManager } from './lock-manager.js';
 import { gt } from 'semver';
 import { fileURLToPath } from 'node:url';
-import { recordUsage, showTelemetryNotice } from '../telemetry/index.js';
+import {
+  recordUsage,
+  showTelemetryNotice,
+  stopSendingIfEnvironmentOff,
+} from '../telemetry/index.js';
 import { RELAY_VERSION } from '../version.js';
 
 export interface RelayControlOptions {
@@ -37,7 +41,7 @@ export interface RelayEnsureOptions {
    * The bundler whose dev server is starting. Bundler plugins must set this;
    * only then is usage recorded and the telemetry notice shown.
    */
-  bundler?: 'vite' | 'webpack' | 'turbopack';
+  bundler?: 'vite' | 'webpack' | 'turbopack' | 'other';
 }
 
 export interface RelayStatus {
@@ -73,6 +77,8 @@ export class RelayControl {
   async ensureRunning(
     options: RelayEnsureOptions = {},
   ): Promise<{ host: string; port: number }> {
+    // First, so it also counts if the relay then fails to start.
+    stopSendingIfEnvironmentOff({ workspaceRoot: this.workspaceRoot });
     const relay = await this.findOrStart(options);
     if (options.bundler) this.reportDevServer(options.bundler);
     return relay;

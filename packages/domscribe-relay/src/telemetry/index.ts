@@ -5,7 +5,7 @@
 export { detectAgent, detectFramework } from './detect.js';
 export { NOTICE_TEXT, showTelemetryNotice } from './notice.js';
 export { scheduleReports } from './schedule.js';
-export { getTelemetryStatus } from './settings.js';
+export { getTelemetryStatus, TELEMETRY_OFF_VARIABLES } from './settings.js';
 export type { OffReason, TelemetryContext } from './settings.js';
 export { TelemetryStore } from './store.js';
 export type { TelemetryState } from './store.js';

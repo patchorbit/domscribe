@@ -283,8 +283,41 @@ describe('DomscribeWebpackPlugin', () => {
   });
 
   describe('usage telemetry', () => {
+    const start = async (
+      mode: Compiler['options']['mode'],
+      options?: WebpackPluginOptions,
+    ) => {
+      vi.stubEnv('NODE_ENV', undefined);
+      const { compiler, initializePlugin } = await setupPlugin(options);
+      compiler.options = { ...compiler.options, mode };
+      await initializePlugin();
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    // Webpack itself falls back to production when no mode is set.
+    it.each(['production', undefined] as const)(
+      'should not report usage in mode %s without NODE_ENV',
+      async (mode) => {
+        await start(mode);
+
+        // The relay still starts, and still sees an off switch.
+        expect(mockRelayControl.ensureRunning).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ bundler: undefined }),
+        );
+      },
+    );
+
+    it('should respect an off switch in production mode without the relay', async () => {
+      await start('production', { relay: { autoStart: false } });
+
+      expect(mockStopSending).toHaveBeenCalledOnce();
+    });
+
     it('should tell the relay that it runs in webpack', async () => {
-      await (await setupPlugin()).initializePlugin();
+      await start('development');
 
       expect(mockRelayControl.ensureRunning).toHaveBeenCalledWith(
         expect.objectContaining({ bundler: 'webpack' }),

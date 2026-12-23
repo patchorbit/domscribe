@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { RelayControl } from '../../lifecycle/relay-control.js';
+import { stopSendingIfEnvironmentOff } from '../../telemetry/index.js';
 import { getWorkspaceRoot } from '../utils.js';
 
 interface ServeCommandOptions {
@@ -63,6 +64,8 @@ async function serve(options: ServeCommandOptions) {
     return;
   }
 
+  // A relay that is already running may not see this process's off switch.
+  stopSendingIfEnvironmentOff({ workspaceRoot });
   const existing = await relayControl.validateAndClear();
 
   if (existing?.host && existing?.port) {

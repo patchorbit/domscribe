@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { NextConfig } from 'next';
 import type { WebpackConfigContext } from 'next/dist/server/config-shared.js';
+import { TELEMETRY_OFF_VARIABLES } from '@domscribe/relay';
 import { withDomscribe, type WebpackConfig } from './with-domscribe.js';
 
 const mockRequire = vi.hoisted(() => vi.fn());
@@ -124,6 +125,41 @@ describe('withDomscribe', () => {
   });
 
   describe('telemetry notice', () => {
+    const { isTTY } = process.stderr;
+
+    beforeEach(() => {
+      for (const name of TELEMETRY_OFF_VARIABLES) vi.stubEnv(name, undefined);
+      process.stderr.isTTY = true;
+    });
+
+    afterEach(() => {
+      process.stderr.isTTY = isTTY;
+    });
+
+    it('should not load the relay without a terminal or an off switch', () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      process.stderr.isTTY = false;
+
+      const result = withDomscribe()({});
+
+      expect(mockRequire).not.toHaveBeenCalled();
+      expect(result.turbopack?.rules?.['*.tsx']).toBeDefined();
+    });
+
+    // The names come from the relay, so this fails if one is missing here.
+    it.each(TELEMETRY_OFF_VARIABLES)(
+      'should let the relay decide without a terminal when %s is set',
+      (name) => {
+        vi.stubEnv('NODE_ENV', 'development');
+        vi.stubEnv(name, '1');
+        process.stderr.isTTY = false;
+
+        withDomscribe()({});
+
+        expect(showTelemetryNotice).toHaveBeenCalledOnce();
+      },
+    );
+
     it('should show the notice for the project in development', () => {
       vi.stubEnv('NODE_ENV', 'development');
 
