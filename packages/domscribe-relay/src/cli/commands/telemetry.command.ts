@@ -215,5 +215,3 @@ export function createTelemetryCommand(
 
   return telemetry;
 }
-
-export const TelemetryCommand = createTelemetryCommand();

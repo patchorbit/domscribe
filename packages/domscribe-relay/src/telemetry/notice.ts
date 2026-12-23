@@ -4,7 +4,11 @@
  */
 import { openStore, resolveStatus, type TelemetryContext } from './settings.js';
 import type { TelemetryState } from './store.js';
-import { NOTICE_VERSION, stopSendingIfEnvironmentOff } from './telemetry.js';
+import {
+  activeBlock,
+  NOTICE_VERSION,
+  stopSendingIfEnvironmentOff,
+} from './telemetry.js';
 
 export const NOTICE_TEXT = `[domscribe] Domscribe collects anonymous usage statistics.
             No code, file paths, project names or IDs. Nothing has been sent yet.
@@ -12,6 +16,12 @@ export const NOTICE_TEXT = `[domscribe] Domscribe collects anonymous usage stati
             Turn it off:         npx domscribe telemetry off
             Details:             https://domscribe.com/telemetry
 `;
+
+/** For an install that has sent a report, so "nothing sent" would be false. */
+const NOTICE_TEXT_AFTER_REPORT = NOTICE_TEXT.replace(
+  ' Nothing has been sent yet.',
+  '',
+);
 
 /**
  * Print the notice to an interactive terminal, once per machine for each
@@ -30,21 +40,22 @@ export function showTelemetryNotice(
       return false;
     }
     const stream = ctx.stream ?? process.stderr;
-    if (!stream.isTTY || !state || !needsNotice(state, 'terminalShownAt')) {
+    if (!stream.isTTY || !state || !canShow(ctx, state, 'terminalShownAt')) {
       return false;
     }
 
     // Save once before printing. If the state cannot be saved, the notice
     // would otherwise be printed again on every start.
-    if (!store.update((s) => startNotice(s, 'terminalShownAt'))) return false;
+    const saved = store.update((s) => {
+      if (canShow(ctx, s, 'terminalShownAt')) startNotice(s);
+    });
+    if (!saved) return false;
 
     let printed = false;
     store.update((s) => {
       // Another process may have shown it, or the user may have opted out.
-      if (!needsNotice(s, 'terminalShownAt') || !resolveStatus(ctx, s).on) {
-        return;
-      }
-      print(stream);
+      if (!canShow(ctx, s, 'terminalShownAt')) return;
+      print(stream, hasReported(s) ? NOTICE_TEXT_AFTER_REPORT : NOTICE_TEXT);
       printed = true;
       recordNoticeShown(s, 'terminalShownAt', ctx.now?.() ?? new Date());
     });
@@ -70,9 +81,30 @@ function needsNotice(
   return notice.version === NOTICE_VERSION && notice[channel] === undefined;
 }
 
+/**
+ * Whether this channel may show the notice now. While an environment off
+ * switch blocks sending, a notice would start the 7 days for someone who has
+ * just opted out, so it waits.
+ */
+function canShow(
+  ctx: TelemetryContext,
+  state: TelemetryState,
+  channel: NoticeChannel,
+): boolean {
+  return (
+    needsNotice(state, channel) &&
+    resolveStatus(ctx, state).on &&
+    !activeBlock(state, ctx.now?.() ?? new Date())
+  );
+}
+
+function hasReported(state: TelemetryState): boolean {
+  return state.lastReportedWeek !== undefined;
+}
+
 /** Move an older notice to the current version, before anything is shown. */
-function startNotice(s: TelemetryState, channel: NoticeChannel): void {
-  if (needsNotice(s, channel) && s.notice?.version !== NOTICE_VERSION) {
+function startNotice(s: TelemetryState): void {
+  if (s.notice?.version !== NOTICE_VERSION) {
     s.notice = { version: NOTICE_VERSION };
   }
 }
@@ -83,7 +115,7 @@ function recordNoticeShown(
   channel: NoticeChannel,
   now: Date,
 ): void {
-  startNotice(s, channel);
+  startNotice(s);
   s.notice = {
     ...s.notice,
     version: NOTICE_VERSION,
@@ -102,8 +134,9 @@ const HIDDEN: OverlayNotice = { show: false, sent: false };
 
 /**
  * Whether the overlay should show its card. Never throws. It is hidden when
- * telemetry is off, the card was already shown for this notice version, or the
- * state cannot be saved, so it cannot come back on every page load.
+ * telemetry is off or blocked, the card was already shown for this notice
+ * version, or the state cannot be saved, so it cannot come back on every page
+ * load.
  */
 export function getOverlayNotice(ctx: TelemetryContext = {}): OverlayNotice {
   try {
@@ -114,9 +147,15 @@ export function getOverlayNotice(ctx: TelemetryContext = {}): OverlayNotice {
       stopSendingIfEnvironmentOff(ctx);
       return HIDDEN;
     }
-    if (!needsNotice(state, 'overlayShownAt')) return HIDDEN;
-    if (!store.update((s) => startNotice(s, 'overlayShownAt'))) return HIDDEN;
-    return { show: true, sent: state.lastReportedWeek !== undefined };
+    if (!canShow(ctx, state, 'overlayShownAt')) return HIDDEN;
+
+    let notice = HIDDEN;
+    const saved = store.update((s) => {
+      if (!canShow(ctx, s, 'overlayShownAt')) return;
+      startNotice(s);
+      notice = { show: true, sent: hasReported(s) };
+    });
+    return saved ? notice : HIDDEN;
   } catch {
     return HIDDEN;
   }
@@ -131,9 +170,7 @@ export function getOverlayNotice(ctx: TelemetryContext = {}): OverlayNotice {
 export function recordOverlayNoticeShown(ctx: TelemetryContext = {}): boolean {
   try {
     return openStore(ctx).update((s) => {
-      if (!needsNotice(s, 'overlayShownAt') || !resolveStatus(ctx, s).on) {
-        return;
-      }
+      if (!canShow(ctx, s, 'overlayShownAt')) return;
       recordNoticeShown(s, 'overlayShownAt', ctx.now?.() ?? new Date());
     });
   } catch {
@@ -141,11 +178,11 @@ export function recordOverlayNoticeShown(ctx: TelemetryContext = {}): boolean {
   }
 }
 
-function print(stream: NodeJS.WriteStream): void {
+function print(stream: NodeJS.WriteStream, text: string): void {
   // Without a listener, a closed terminal would crash the dev server.
   const ignore = () => undefined;
   stream.once('error', ignore);
-  unpatchedWrite(stream).call(stream, NOTICE_TEXT, (error) => {
+  unpatchedWrite(stream).call(stream, text, (error) => {
     if (!error) stream.off('error', ignore);
   });
 }

@@ -277,6 +277,20 @@ function blockIfEnvironmentOff(
   });
 }
 
+/**
+ * The environment block in force, if any. A block whose end is not a valid
+ * date never ends, and has no `until`.
+ */
+export function activeBlock(
+  { blockedUntil }: TelemetryState,
+  now: Date,
+): { until?: Date } | undefined {
+  if (blockedUntil === undefined) return undefined;
+  const until = parseTime(blockedUntil);
+  if (until <= now.getTime()) return undefined;
+  return Number.isNaN(until) ? {} : { until: new Date(until) };
+}
+
 /** Why a report would not be sent now. `until` is when that stops, if known. */
 export type NotDue =
   | { reason: 'blocked'; until?: Date }
@@ -288,17 +302,9 @@ export type NotDue =
 
 /** The first reason a report is not due, or `undefined` if it is due. */
 function whyNotDue(state: TelemetryState, now: Date): NotDue | undefined {
+  const block = activeBlock(state, now);
+  if (block) return { reason: 'blocked', ...block };
   const time = now.getTime();
-  // Comparisons with an invalid date are false, which means "not due".
-  if (state.blockedUntil !== undefined) {
-    const until = parseTime(state.blockedUntil);
-    if (!(until <= time)) {
-      return {
-        reason: 'blocked',
-        until: Number.isNaN(until) ? undefined : new Date(until),
-      };
-    }
-  }
   const notice = noticeShown(state.notice);
   if (!notice) return { reason: 'notice-not-shown' };
   if (!(notice.latest <= time && time - notice.earliest >= NOTICE_PERIOD_MS)) {

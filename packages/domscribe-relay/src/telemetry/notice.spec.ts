@@ -10,9 +10,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 
-import { NOTICE_TEXT, showTelemetryNotice } from './notice.js';
+import {
+  getOverlayNotice,
+  NOTICE_TEXT,
+  recordOverlayNoticeShown,
+  showTelemetryNotice,
+} from './notice.js';
 import { TelemetryStore } from './store.js';
-import { NOTICE_VERSION, sendReportIfDue, recordUsage } from './telemetry.js';
+import {
+  NOTICE_VERSION,
+  recordUsage,
+  sendReportIfDue,
+  stopSendingIfEnvironmentOff,
+} from './telemetry.js';
 
 const DAY = 86_400_000;
 const SPEC_NOTICE = `[domscribe] Domscribe collects anonymous usage statistics.
@@ -21,6 +31,11 @@ const SPEC_NOTICE = `[domscribe] Domscribe collects anonymous usage statistics.
             Turn it off:         npx domscribe telemetry off
             Details:             https://domscribe.com/telemetry
 `;
+
+const NOTICE_AFTER_REPORT = SPEC_NOTICE.replace(
+  ' Nothing has been sent yet.',
+  '',
+);
 
 function terminal({ isTTY = true, fail = false } = {}) {
   let text = '';
@@ -76,6 +91,44 @@ describe('showTelemetryNotice', () => {
       version: NOTICE_VERSION,
       terminalShownAt: iso(time - DAY),
     });
+  });
+
+  it.each([
+    ['only the overlay card was shown', { version: NOTICE_VERSION }],
+    ['an older notice was shown', { version: NOTICE_VERSION - 1 }],
+  ])(
+    'should not say that nothing was sent after a report, when %s',
+    (_name, notice) => {
+      const shownAt = iso(time - 8 * DAY);
+      store.update((s) => {
+        s.notice = { ...notice, overlayShownAt: shownAt };
+        s.lastReportedWeek = '2026-W53';
+      });
+      const stream = terminal();
+
+      const shown = showTelemetryNotice(context({ stream }));
+
+      expect(shown).toBe(true);
+      expect(stream.text()).toBe(NOTICE_AFTER_REPORT);
+      expect(stream.text()).not.toContain('Nothing has been sent');
+    },
+  );
+
+  it('should not say that nothing was sent if a report goes out just before printing', () => {
+    const stream = terminal();
+    const realUpdate = TelemetryStore.prototype.update;
+    vi.spyOn(TelemetryStore.prototype, 'update').mockImplementationOnce(
+      function (this: TelemetryStore, fn, options) {
+        const saved = realUpdate.call(this, fn, options);
+        // A relay reports between the first update and the one that prints.
+        realUpdate.call(this, (s) => void (s.lastReportedWeek = '2026-W53'));
+        return saved;
+      },
+    );
+
+    showTelemetryNotice(context({ stream }));
+
+    expect(stream.text()).toBe(NOTICE_AFTER_REPORT);
   });
 
   it('should use stderr by default and never stdout', () => {
@@ -288,5 +341,106 @@ describe('showTelemetryNotice', () => {
 
     process.off('uncaughtException', uncaught);
     expect(uncaught).not.toHaveBeenCalled();
+  });
+
+  describe('while an environment off switch blocks sending', () => {
+    type Context = ReturnType<typeof context>;
+    const channels: [string, (ctx: Context) => boolean][] = [
+      [
+        'terminal notice',
+        (ctx) => showTelemetryNotice({ ...ctx, stream: terminal() }),
+      ],
+      ['overlay card', (ctx) => getOverlayNotice(ctx).show],
+      [
+        'overlay clock',
+        (ctx) => {
+          recordOverlayNoticeShown(ctx);
+          return store.read()?.notice?.overlayShownAt !== undefined;
+        },
+      ],
+    ];
+
+    it.each(channels)(
+      'should hold back the %s until the block has passed',
+      (_name, isShown) => {
+        // Seen by the dev server, but not by a relay that an agent started.
+        stopSendingIfEnvironmentOff(context({ env: { DO_NOT_TRACK: '1' } }));
+
+        const atOnce = isShown(context());
+        time += 8 * DAY - 1;
+        const justBefore = isShown(context());
+        const noticeWhileBlocked = store.read()?.notice;
+        time += 1;
+        const afterwards = isShown(context());
+
+        expect(atOnce).toBe(false);
+        expect(justBefore).toBe(false);
+        expect(noticeWhileBlocked).toBeUndefined();
+        expect(afterwards).toBe(true);
+      },
+    );
+
+    it.each(channels)(
+      'should hold back the %s when the end of the block is not a date',
+      (_name, isShown) => {
+        store.update((s) => void (s.blockedUntil = 'garbage'));
+
+        const shown = isShown(context());
+
+        expect(shown).toBe(false);
+        expect(store.read()?.notice).toBeUndefined();
+      },
+    );
+
+    it.each(channels)(
+      'should hold back the %s if the block lands just before the update',
+      (_name, isShown) => {
+        const realUpdate = TelemetryStore.prototype.update;
+        vi.spyOn(TelemetryStore.prototype, 'update').mockImplementationOnce(
+          function (this: TelemetryStore, fn, options) {
+            realUpdate.call(
+              this,
+              (s) => void (s.blockedUntil = iso(time + 8 * DAY)),
+            );
+            return realUpdate.call(this, fn, options);
+          },
+        );
+
+        const shown = isShown(context());
+
+        expect(shown).toBe(false);
+        expect(store.read()?.notice).toBeUndefined();
+      },
+    );
+
+    it('should not print if the block lands between saving and printing', () => {
+      const stream = terminal();
+      const realUpdate = TelemetryStore.prototype.update;
+      vi.spyOn(TelemetryStore.prototype, 'update').mockImplementationOnce(
+        function (this: TelemetryStore, fn, options) {
+          const saved = realUpdate.call(this, fn, options);
+          stopSendingIfEnvironmentOff(context({ env: { DO_NOT_TRACK: '1' } }));
+          return saved;
+        },
+      );
+
+      const shown = showTelemetryNotice(context({ stream }));
+
+      expect(shown).toBe(false);
+      expect(stream.text()).toBe('');
+    });
+
+    it('should not lead to a report on day 8', async () => {
+      const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+      stopSendingIfEnvironmentOff(context({ env: { DO_NOT_TRACK: '1' } }));
+      recordOverlayNoticeShown(context());
+      recordUsage({ created: 1 }, context());
+      time += 8 * DAY;
+
+      const result = await sendReportIfDue(context({ fetch }));
+
+      expect(result).toBe('not-due');
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 });

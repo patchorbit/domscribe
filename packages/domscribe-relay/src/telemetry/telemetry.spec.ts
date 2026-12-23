@@ -437,6 +437,31 @@ describe('telemetry', () => {
   });
 
   describe('the report', () => {
+    it('should not change its fields without a new notice', () => {
+      const fields = Object.keys(TelemetryReportSchema.shape);
+
+      expect(
+        { noticeVersion: NOTICE_VERSION, fields },
+        'The report changed. A new field needs a new NOTICE_VERSION, so that everyone is shown the notice again, and a release note. Then update this test.',
+      ).toEqual({
+        noticeVersion: 1,
+        fields: [
+          'schema',
+          'version',
+          'frameworks',
+          'bundlers',
+          'agents',
+          'os',
+          'node',
+          'activeDays',
+          'annotationsCreated',
+          'annotationsResolved',
+          'firstReportEver',
+          'firstReportThisMonth',
+        ],
+      });
+    });
+
     it('should be valid and empty before any usage', () => {
       const report = buildReport(context());
 

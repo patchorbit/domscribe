@@ -22,35 +22,12 @@ const LOCK_WAIT_MS = 100;
 const LOCK_RETRY_MS = 10;
 const LOCK_STALE_MS = 10_000;
 
-export interface TelemetryState {
-  schema: 1;
-  /** Set only when the user turned telemetry off on this machine. */
-  enabled?: false;
-  notice?: {
-    version: number;
-    terminalShownAt?: string;
-    overlayShownAt?: string;
-  };
-  /** Nothing is sent before this time. */
-  blockedUntil?: string;
-  /** Usage since the last report. */
-  pending: {
-    days: string[];
-    frameworks: string[];
-    bundlers: string[];
-    agents: string[];
-    created: number;
-    resolved: number;
-  };
-  lastReportedWeek?: string;
-  lastReportedMonth?: string;
-}
-
 const CountSchema = z.number().int().nonnegative();
 
 // Loose objects, so an older version keeps fields that a newer one added.
-const TelemetryStateSchema: z.ZodType<TelemetryState> = z.looseObject({
+const TelemetryStateSchema = z.looseObject({
   schema: z.literal(1),
+  /** Set only when the user turned telemetry off on this machine. */
   enabled: z.literal(false).optional(),
   notice: z
     .looseObject({
@@ -59,7 +36,9 @@ const TelemetryStateSchema: z.ZodType<TelemetryState> = z.looseObject({
       overlayShownAt: z.string().optional(),
     })
     .optional(),
+  /** Nothing is sent before this time. */
   blockedUntil: z.string().optional(),
+  /** Usage since the last report. */
   pending: z.looseObject({
     days: z.array(z.string()),
     frameworks: z.array(z.string()),
@@ -71,6 +50,18 @@ const TelemetryStateSchema: z.ZodType<TelemetryState> = z.looseObject({
   lastReportedWeek: z.string().optional(),
   lastReportedMonth: z.string().optional(),
 });
+
+/**
+ * Only the declared fields. A loose object's type also accepts any other name,
+ * which would hide a mistyped field from the compiler.
+ */
+type Declared<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? { [K in keyof T as string extends K ? never : K]: Declared<T[K]> }
+    : T;
+
+export type TelemetryState = Declared<z.infer<typeof TelemetryStateSchema>>;
 
 export function emptyPending(): TelemetryState['pending'] {
   return {
