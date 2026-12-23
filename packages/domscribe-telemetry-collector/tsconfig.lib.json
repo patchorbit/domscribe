@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // esbuild emits the bundle, so tsc only checks types here.
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "lib": ["es2024"],
+    "types": ["node", "aws-lambda"],
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

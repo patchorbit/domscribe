@@ -1,0 +1,33 @@
+{
+  "name": "domscribe-telemetry-collector",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "packages/domscribe-telemetry-collector/src",
+  "tags": ["scope:infra", "type:app", "npm:private"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/telemetry-collector"],
+      "options": {
+        "command": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --external:@aws-sdk/* --outfile=../../dist/telemetry-collector/index.mjs",
+        "cwd": "packages/domscribe-telemetry-collector"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "tsc --noEmit -p tsconfig.lib.json",
+          "tsc --noEmit -p tsconfig.spec.json"
+        ],
+        "cwd": "packages/domscribe-telemetry-collector"
+      }
+    },
+    "watch-deps": {
+      "executor": "nx:noop"
+    },
+    "build-deps": {
+      "executor": "nx:noop"
+    }
+  }
+}

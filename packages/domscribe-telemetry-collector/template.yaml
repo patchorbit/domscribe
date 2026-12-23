@@ -1,0 +1,207 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Collects Domscribe's anonymous usage reports. See README.md in this folder.
+
+# What is left out on purpose, so that no IP address or header is ever logged:
+#
+# - API Gateway access logs (AccessLogSettings). They can record IP addresses.
+# - Tracing (X-Ray). Traces record the client IP address and user agent.
+# - Logging of Lambda payloads. The event holds the IP address and headers.
+#
+# The function writes one fixed line when storage fails. Lambda itself logs the
+# start, end, duration and random request ID of each call.
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: The collector's host name, such as telemetry.example.com.
+  CertificateArn:
+    Type: String
+    Description: An issued ACM certificate for DomainName, in this stack's region.
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: The public Route 53 hosted zone that contains DomainName.
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      # A cost ceiling. Reports at the full API rate need less than this.
+      OnDemandThroughput:
+        MaxReadRequestUnits: 200
+        MaxWriteRequestUnits: 400
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      # Deletes raw reports. Totals have no expiresAt, so they are kept.
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      # Keeps deleted reports recoverable for up to 35 days. TELEMETRY.md says so.
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: collector
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: SaveReports
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt Table.Arn
+              # The function can read totals, but never a raw report.
+              - Sid: ReadTotals
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource: !GetAtt Table.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - totals#week
+                      - totals#month
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      # Built by `nx build`, uploaded by `aws cloudformation package`.
+      Code: ../../dist/telemetry-collector
+      Role: !GetAtt Role.Arn
+      MemorySize: 256
+      Timeout: 5
+      # A cost ceiling.
+      ReservedConcurrentExecutions: 5
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      Description: Domscribe usage reports
+      ProtocolType: HTTP
+      IpAddressType: dualstack
+      # Only the custom domain works, which requires TLS 1.2.
+      DisableExecuteApiEndpoint: true
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function.Arn
+      PayloadFormatVersion: '2.0'
+
+  ReportRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /v1/report
+      Target: !Sub integrations/${Integration}
+
+  TotalsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /v1/totals
+      Target: !Sub integrations/${Integration}
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: $default
+      AutoDeploy: true
+      # One limit for everyone together, so no IP address is needed.
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 50
+
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*
+
+  Domain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName: !Ref DomainName
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArn
+          EndpointType: REGIONAL
+          IpAddressType: dualstack
+          SecurityPolicy: TLS_1_2
+
+  DomainMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Properties:
+      ApiId: !Ref Api
+      DomainName: !Ref Domain
+      Stage: !Ref Stage
+
+  DnsRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - Name: !Ref DomainName
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt Domain.RegionalDomainName
+            HostedZoneId: !GetAtt Domain.RegionalHostedZoneId
+        - Name: !Ref DomainName
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt Domain.RegionalDomainName
+            HostedZoneId: !GetAtt Domain.RegionalHostedZoneId
+
+Outputs:
+  TableName:
+    Description: Kept when the stack is deleted.
+    Value: !Ref Table
+  FunctionName:
+    Value: !Ref Function
+  LogGroupName:
+    Value: !Ref LogGroup
