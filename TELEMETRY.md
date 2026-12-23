@@ -56,7 +56,7 @@ When Domscribe sees `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, it stops sendin
 
 The project setting stops counting and sending for that project only.
 
-`npx domscribe telemetry off`, or **Turn off** on the overlay's notice, also deletes unsent data. The variables and the project setting keep what was already counted, and it can be sent if you remove them. Turning telemetry off never sends anything, not even an opt-out event.
+`npx domscribe telemetry off`, or **Turn off** on the overlay's notice, also deletes unsent data. The variables and the project setting do not delete what was already counted. It can still be sent later, for example by a relay for another project on this machine, so run `npx domscribe telemetry off` to delete it. Turning telemetry off never sends anything, not even an opt-out event.
 
 Settings are kept in `~/.config/domscribe`, or in `%APPDATA%\domscribe` on Windows. If `XDG_CONFIG_HOME` is set, they are in the `domscribe` folder there instead. Programs with different values have separate settings, notices and weekly reports, so run `telemetry off` with each value.
 
