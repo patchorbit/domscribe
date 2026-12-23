@@ -1,6 +1,6 @@
 /**
- * Decides which totals are published. No count from 1 to 9 may be shown, or be
- * found by subtracting published numbers from each other.
+ * Decides which totals are published. No published week shows a count from 1 to
+ * 9, and none can be worked out from the published numbers of that week.
  * @module @domscribe/telemetry-collector/suppression
  */
 import { isoWeek } from '@domscribe/core';
@@ -12,9 +12,8 @@ const MIN_PUBLIC_COUNT = 10;
 const HIDDEN = `<${MIN_PUBLIC_COUNT}`;
 
 const MAX_WEEKS = 53;
-const MAX_MONTHS = 24;
 
-/** A report that arrives just before a period ends may be saved just after. */
+/** A report that arrives just before a week ends may be saved just after. */
 const SETTLE_MS = 60_000;
 
 /** Every report has exactly one value, so the counts add up to `active`. */
@@ -38,15 +37,13 @@ export interface PublicTotals {
 }
 
 /**
- * The totals of finished periods, without small counts.
+ * The totals of finished weeks, without small counts.
  *
  * @remarks
- * - Only finished periods, so that reading twice cannot show what one report
+ * - Only finished weeks, so that reading twice cannot show what one report
  *   added.
- * - Months have no breakdown by field. A month minus its visible weeks could
- *   show the hidden value of another week.
- * - For the same reason, a month is left out if any of its weeks is hidden, and
- *   until all of its weeks are finished.
+ * - Never months. A month minus its visible weeks could show a hidden count.
+ * - Never new installs, which are only for the maintainer.
  *
  * @param totals - Newest first.
  */
@@ -55,38 +52,10 @@ export function publishTotals(
   now: Date,
 ): PublicTotals[] {
   const currentWeek = isoWeek(new Date(now.getTime() - SETTLE_MS));
-  const weeks = totals.filter(
-    ({ period }) => isWeek(period) && period < currentWeek,
-  );
-  const hiddenWeeks = new Set(
-    weeks
-      .filter(({ counts }) => counts.active < MIN_PUBLIC_COUNT)
-      .map(({ period }) => period),
-  );
-  const months = totals.filter(
-    ({ period }) =>
-      !isWeek(period) &&
-      weeksOf(period).every(
-        (week) => week < currentWeek && !hiddenWeeks.has(week),
-      ),
-  );
-
-  return [
-    ...weeks.slice(0, MAX_WEEKS).map(({ period, counts }) => ({
-      period,
-      counts: publishWeek(counts),
-    })),
-    ...months.slice(0, MAX_MONTHS).map(({ period, counts }) => ({
-      period,
-      counts: publishMonth(counts),
-    })),
-  ];
-}
-
-function publishMonth({ active, new: newInstalls }: Counts): PublicCounts {
-  if (active < MIN_PUBLIC_COUNT) return { active: HIDDEN };
-  if (!newInstalls) return { active };
-  return { active, new: hideIfSmall(newInstalls, active) };
+  return totals
+    .filter(({ period }) => isWeek(period) && period < currentWeek)
+    .slice(0, MAX_WEEKS)
+    .map(({ period, counts }) => ({ period, counts: publishWeek(counts) }));
 }
 
 function publishWeek(counts: Counts): PublicCounts {
@@ -161,14 +130,4 @@ function valuesOf(field: string, counts: Counts): Array<[string, number]> {
 
 function isWeek(period: string): boolean {
   return period.includes('W');
-}
-
-/** The ISO weeks that contain a day of this month. */
-function weeksOf(month: string): string[] {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const weeks = Array.from({ length: days }, (_, day) =>
-    isoWeek(new Date(Date.UTC(year, monthNumber - 1, day + 1))),
-  );
-  return [...new Set(weeks)];
 }

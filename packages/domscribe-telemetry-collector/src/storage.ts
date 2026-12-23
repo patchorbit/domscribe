@@ -23,15 +23,13 @@ import { TelemetryReportSchema, type TelemetryReport } from '@domscribe/core';
 
 const WEEKS_PK = 'totals#week';
 const MONTHS_PK = 'totals#month';
-/** Two more than are published, because the newest may not be finished. */
-const MAX_MONTHS = 26;
-/** Enough weeks to cover all those months: a hidden week hides its months. */
-const MAX_WEEKS = 115;
+/** One more than is published, because the newest is not finished. */
+const MAX_WEEKS = 54;
 
 const MAX_ATTEMPTS = 5;
 const MAX_RETRY_DELAY_MS = 100;
 
-/** Counts for one week (`2026-W52`) or month (`2026-12`). */
+/** Counts for one week, such as `2026-W52`. */
 export interface PeriodTotals {
   readonly period: string;
   readonly counts: Record<string, number>;
@@ -45,7 +43,7 @@ export interface TelemetryStorage {
     month: string,
     expiresAt: number,
   ): Promise<void>;
-  /** The latest weeks, then the latest months, newest first. */
+  /** The latest weeks, newest first. Months are only for the maintainer. */
   totals(): Promise<PeriodTotals[]>;
 }
 
@@ -90,11 +88,17 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
   }
 
   async totals(): Promise<PeriodTotals[]> {
-    const [weeks, months] = await Promise.all([
-      this.latest(WEEKS_PK, MAX_WEEKS),
-      this.latest(MONTHS_PK, MAX_MONTHS),
-    ]);
-    return [...weeks, ...months];
+    // One page is enough: it holds 1 MB, and an item is at most about 4 KB.
+    const { Items = [] } = await this.client.send(
+      new QueryCommand({
+        TableName: this.tableName,
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': { S: WEEKS_PK } },
+        ScanIndexForward: false,
+        Limit: MAX_WEEKS,
+      }),
+    );
+    return Items.map(toPeriodTotals);
   }
 
   private addOneToEach(
@@ -136,20 +140,6 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
         await sleep(Math.random() * MAX_RETRY_DELAY_MS);
       }
     }
-  }
-
-  private async latest(pk: string, limit: number): Promise<PeriodTotals[]> {
-    // One page is enough: it holds 1 MB, and an item is at most about 4 KB.
-    const { Items = [] } = await this.client.send(
-      new QueryCommand({
-        TableName: this.tableName,
-        KeyConditionExpression: 'pk = :pk',
-        ExpressionAttributeValues: { ':pk': { S: pk } },
-        ScanIndexForward: false,
-        Limit: limit,
-      }),
-    );
-    return Items.map(toPeriodTotals);
   }
 }
 

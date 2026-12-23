@@ -13,9 +13,6 @@ const NOW = new Date('2027-03-10T12:00:00Z'); // 2027-W10
 
 const publishWeek = (counts: Record<string, number>) =>
   publishTotals([{ period: '2027-W09', counts }], NOW)[0].counts;
-const publishMonth = (counts: Record<string, number>) =>
-  publishTotals([{ period: '2027-02', counts }], NOW)[0].counts;
-
 describe('publishTotals', () => {
   describe('weeks', () => {
     it('should hide counts from 1 to 9 and keep 10', () => {
@@ -117,56 +114,6 @@ describe('publishTotals', () => {
     });
   });
 
-  describe('months', () => {
-    it.each([
-      ['few returning installs', 95],
-      ['few new installs', 5],
-    ])('should hide new installs when there are %s', (_name, count) => {
-      expect(publishMonth({ active: 100, new: count })).toEqual({
-        active: 100,
-        new: '<10',
-      });
-    });
-
-    it('should publish active and new installs, and nothing else', () => {
-      const counts = { active: 100, new: 50, 'os#linux': 100 };
-
-      expect(publishMonth(counts)).toEqual({ active: 100, new: 50 });
-    });
-
-    // February 2027 is exactly 2027-W05 to 2027-W08.
-    const february = (weeks: number[], active: number) => [
-      ...weeks.map((count, i) => ({
-        period: `2027-W0${8 - i}`,
-        counts: { active: count, 'os#linux': count },
-      })),
-      { period: '2027-02', counts: { active, 'os#linux': active } },
-    ];
-
-    it('should leave out a month with a hidden week', () => {
-      // Otherwise 100 - 40 - 30 - 21 shows that the last week has 9.
-      const totals = publishTotals(february([40, 30, 21, 9], 100), NOW);
-
-      expect(totals.map(({ period }) => period)).toEqual([
-        '2027-W08',
-        '2027-W07',
-        '2027-W06',
-        '2027-W05',
-      ]);
-      expect(totals[3].counts).toEqual({ active: '<10' });
-    });
-
-    it('should not repeat weekly values in the month', () => {
-      // Otherwise the month minus three weeks shows the hidden fourth value.
-      const totals = publishTotals(february([40, 30, 20, 10], 100), NOW);
-
-      expect(totals.at(-1)).toEqual({
-        period: '2027-02',
-        counts: { active: 100 },
-      });
-    });
-  });
-
   describe('periods', () => {
     const periods = (now: string, ...names: string[]) =>
       publishTotals(
@@ -174,31 +121,25 @@ describe('publishTotals', () => {
         new Date(now),
       ).map(({ period }) => period);
 
-    it('should leave out the current week and month', () => {
-      expect(
-        periods(
-          '2026-12-22T12:00:00Z',
-          '2026-W52',
-          '2026-W51',
-          '2026-12',
-          '2026-11',
-        ),
-      ).toEqual(['2026-W51', '2026-11']);
+    it('should leave out the current week', () => {
+      expect(periods('2026-12-22T12:00:00Z', '2026-W52', '2026-W51')).toEqual([
+        '2026-W51',
+      ]);
     });
 
-    it('should wait for the last week of a month to finish', () => {
-      // 1 January 2027 is a Friday in 2026-W53.
-      const names = ['2026-W53', '2026-12'];
-
-      expect(periods('2027-01-03T23:59:59Z', ...names)).toEqual([]);
-      expect(periods('2027-01-04T00:02:00Z', ...names)).toEqual(names);
-    });
-
-    it('should wait for reports that arrived just before the end', () => {
+    it('should publish a week a minute after it ends', () => {
+      // Reports that arrived just before the end may still be being saved.
       expect(periods('2027-01-04T00:00:01Z', '2026-W53')).toEqual([]);
+      expect(periods('2027-01-04T00:01:01Z', '2026-W53')).toEqual(['2026-W53']);
     });
 
-    it('should return at most 53 weeks and 24 months, of bounded size', () => {
+    it('should never publish a month', () => {
+      const names = ['2027-W09', '2027-02', '2026-12'];
+
+      expect(periods('2027-06-01T12:00:00Z', ...names)).toEqual(['2027-W09']);
+    });
+
+    it('should return at most 53 weeks, of bounded size', () => {
       const range = (n: number) => Array.from({ length: n }, (_, i) => i);
       const names = [
         ...range(66).map((i) => `version#0.${100 + i}.0`),
@@ -218,20 +159,15 @@ describe('publishTotals', () => {
         new: 11_111_111,
         ...Object.fromEntries(names.map((name) => [name, 11_111_111])),
       };
-      const weeks = range(115).map((i) => ({
+      const weeks = range(60).map((i) => ({
         period: `${2026 - Math.floor(i / 52)}-W${String(52 - (i % 52)).padStart(2, '0')}`,
         counts,
       }));
-      const months = range(26).map((i) => ({
-        period: `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`,
-        counts,
-      }));
+      const totals = publishTotals(weeks, NOW);
 
-      const totals = publishTotals([...weeks, ...months], NOW);
-
-      expect(totals).toHaveLength(53 + 24);
+      expect(totals).toHaveLength(53);
       expect(Object.keys(totals[0].counts)).toHaveLength(names.length + 1);
-      expect(JSON.stringify(totals).length).toBeLessThan(320 * 1024);
+      expect(JSON.stringify(totals).length).toBeLessThan(256 * 1024);
     });
   });
 });

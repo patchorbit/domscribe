@@ -177,12 +177,12 @@ describe('createHandler', () => {
   });
 
   describe('GET /v1/totals', () => {
-    it('should return finished periods with counts under 10 hidden', async () => {
+    it('should return finished weeks only, with counts under 10 hidden', async () => {
       const { send } = setup([
         { period: '2026-W52', counts: { active: 500 } },
         { period: '2026-W51', counts: { active: 9 } },
         { period: '2026-W50', counts: { active: 10 } },
-        { period: '2026-12', counts: { active: 500 } },
+        { period: '2026-11', counts: { active: 500 } },
       ]);
 
       const response = await send(getTotals());

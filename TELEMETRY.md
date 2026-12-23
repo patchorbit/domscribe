@@ -69,7 +69,7 @@ Other commands:
 - The collector rejects any unknown field or value. It stores the report and the week and month it arrived.
 - Your IP address is visible in transit, as it is for any web request. We do not use, store or log it, not even for rate limiting.
 - Raw reports are deleted within 13 months. Backups keep deleted reports recoverable for up to 35 more days. Weekly and monthly totals are kept.
-- We publish totals for finished weeks and months. A count from 1 to 9 is shown as "<10". Larger numbers that would give one away are shown the same way or left out.
+- We publish totals for finished weeks only. A count from 1 to 9 is shown as "<10". Larger numbers of that week that would give one away are shown the same way or left out. Monthly totals and new installs are not published.
 - Anyone can send a fake report to a public endpoint, so the totals are estimates.
 
 ## How to check this yourself

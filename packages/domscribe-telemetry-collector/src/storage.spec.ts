@@ -225,36 +225,28 @@ describe('DynamoTelemetryStorage', () => {
   });
 
   describe('totals', () => {
-    it('should query a bounded number of the latest weeks and months', async () => {
+    it('should query only the latest weeks', async () => {
       const { send, storage } = setup();
 
       await storage.totals();
 
-      const queries = [0, 1].map((n) => inputOf<QueryCommandInput>(send, n));
-      expect(send).toHaveBeenCalledTimes(2);
-      expect(
-        queries.map((q) => [
-          q.ExpressionAttributeValues?.[':pk'],
-          q.Limit,
-          q.ScanIndexForward,
-        ]),
-      ).toEqual([
-        [{ S: 'totals#week' }, 115, false],
-        [{ S: 'totals#month' }, 26, false],
-      ]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(inputOf<QueryCommandInput>(send)).toMatchObject({
+        ExpressionAttributeValues: { ':pk': { S: 'totals#week' } },
+        Limit: 54,
+        ScanIndexForward: false,
+      });
     });
 
-    it('should return the counts of each period, weeks first', async () => {
+    it('should return the counts of each week', async () => {
       const { send, storage } = setup();
       const item = (sk: string) => ({
-        pk: { S: 'totals' },
+        pk: { S: 'totals#week' },
         sk: { S: sk },
         active: { N: '12' },
         'os#linux': { N: '3' },
       });
-      send
-        .mockResolvedValueOnce({ Items: [item('2026-W52'), item('2026-W51')] })
-        .mockResolvedValueOnce({ Items: [item('2026-12')] });
+      send.mockResolvedValue({ Items: [item('2026-W52'), item('2026-W51')] });
 
       const totals = await storage.totals();
 
@@ -262,7 +254,6 @@ describe('DynamoTelemetryStorage', () => {
       expect(totals).toEqual([
         { period: '2026-W52', counts },
         { period: '2026-W51', counts },
-        { period: '2026-12', counts },
       ]);
     });
   });

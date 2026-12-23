@@ -5,7 +5,7 @@ Receives the anonymous usage reports described in [TELEMETRY.md](../../TELEMETRY
 | Route             | Response                                                                 |
 | ----------------- | ------------------------------------------------------------------------ |
 | `POST /v1/report` | 204 if saved. 400 if the report is invalid or over 2 KB. 503 on failure. |
-| `GET /v1/totals`  | Totals for up to 53 finished weeks and 24 finished months (UTC).         |
+| `GET /v1/totals`  | Totals for up to 53 finished weeks (UTC).                                |
 
 ## What it stores
 
@@ -18,18 +18,17 @@ Point-in-time recovery has another effect: by restoring the table to different m
 
 ## What it publishes
 
-Only finished weeks and months, so that nobody can read the totals twice and see what one report added.
+Only finished weeks, so that nobody can read the totals twice and see what one report added. Each week has the number of reports (`active`) and how many had each value.
 
-- **Weeks** have the number of reports (`active`) and how many had each value.
-- **Months** have the number of active installs (`active`) and new installs (`new`), with no breakdown. A month appears once every week that touches it has finished.
+**No published week shows a count from 1 to 9, and none can be worked out from the published numbers of that week.**
 
-No count from 1 to 9 is shown, or can be found by subtraction:
-
-- It is shown as `"<10"`. A week with under 10 reports has no breakdown.
+- Such a count is shown as `"<10"`. A week with under 10 reports has no breakdown.
 - A larger count is also shown as `"<10"` if it would give a small one away. So `"<10"` can stand for a larger number.
-- A field is left out if all its counts would be hidden. A month is left out if one of its weeks has under 10 reports.
+- A field is left out if all its counts would be hidden. So a missing value is either zero or hidden.
 
-A missing value is either zero or hidden for one of these reasons.
+The difference between two weeks can be small. It is a change between two separate weeks, not the size of any group.
+
+Monthly totals and new installs are stored but not published, because subtracting weeks from a month could show a hidden count. The maintainer can [read them](#read-the-full-totals-maintainers).
 
 ## What it never stores
 
@@ -113,6 +112,32 @@ echo "$TABLE"
 
 Then delete the failed stack with `aws cloudformation delete-stack --stack-name domscribe-telemetry` and deploy again.
 
+## Read the full totals (maintainers)
+
+These numbers have no `"<10"`. Do not publish them, including the monthly ones: together with the public weeks, they could show a small count.
+
+```bash
+TABLE=$(aws cloudformation describe-stacks --stack-name domscribe-telemetry \
+  --query "Stacks[0].Outputs[?OutputKey=='TableName'].OutputValue" --output text)
+
+# Active and new installs for each week, then for each month. "None" means 0.
+for PERIOD in week month; do
+  aws dynamodb query --table-name "$TABLE" \
+    --key-condition-expression 'pk = :pk' \
+    --expression-attribute-values "{\":pk\":{\"S\":\"totals#$PERIOD\"}}" \
+    --query 'Items[].{Period: sk.S, Active: active.N, New: new.N}' \
+    --output table
+done
+
+# Every count for each week. Use totals#month for months.
+aws dynamodb query --table-name "$TABLE" \
+  --key-condition-expression 'pk = :pk' \
+  --expression-attribute-values '{":pk":{"S":"totals#week"}}' \
+  --query 'Items' --output json
+```
+
+The current week and month are included and still growing.
+
 ## Tear down (maintainers)
 
 Deleting the stack stops collection and removes everything except the table:
@@ -134,8 +159,27 @@ aws dynamodb wait table-exists --table-name "$TABLE"
 aws dynamodb delete-table --table-name "$TABLE"
 ```
 
-## Limits
+## Limits and cost
 
-- Anyone can send fake reports, so the totals are estimates.
-- Rate limits, 20 concurrent functions and a cap on table throughput limit the cost. They do not remove it.
-- API Gateway accepts bodies up to 10 MB and passes on those that Lambda accepts. Our 2 KB check runs after that, so large bodies still use bandwidth and function time.
+Anyone can send fake reports, so the totals are estimates.
+
+These limits cap the cost of abuse, but do not remove it:
+
+- 5 requests a second (burst 50) for reports, and 1 a second (burst 5) for totals.
+- 20 concurrent functions.
+- 400 write units and 200 read units a second for the table.
+
+API Gateway accepts bodies up to 10 MB, and our 2 KB check runs after that. So large bodies are billed as more requests and use more function time.
+
+Rough worst cases for one month, at US East list prices in December 2026, without free tiers or tax:
+
+| Attack, all day for 30 days                                   | API Gateway | Lambda | Table writes | Other | Total   |
+| ------------------------------------------------------------- | ----------- | ------ | ------------ | ----- | ------- |
+| Largest valid reports and totals requests at the full rate    | $16         | $8     | $146         | $75   | ~$250   |
+| 10 MB bodies, all functions always busy, all table units used | $262        | $176   | $648         | $135  | ~$1,220 |
+
+This assumes:
+
+- 13 million reports and 2.6 million totals requests.
+- First row: 18 write units a report and 100 ms of function time a request.
+- "Other" is table reads, about 0.25 MB sent for each totals request, logs, and the first month of storage. Raw reports stay for up to 13 months, so storage adds more each month.

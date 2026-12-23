@@ -108,7 +108,7 @@ At most one per machine per week, covering all projects on that machine:
 - The release notes lead with this change, not bury it.
 - A test fails if the report schema and `TELEMETRY.md` disagree. Any new field needs a release note and shows the notice again.
 - `TECHNICAL_SPEC.md` section 11.3 is updated, since the relay will now make one outbound request.
-- Totals for finished weeks and months are published, without counts from 1 to 9.
+- Totals for finished weeks are published, without counts from 1 to 9. Monthly totals and new installs are kept for the maintainer.
 
 ## Testing
 

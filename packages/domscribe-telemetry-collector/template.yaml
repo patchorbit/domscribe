@@ -37,11 +37,11 @@ Resources:
       # A cost ceiling. Totals items have a fixed set of names, so each is under
       # 4 KB, even with the longest version list. A report then needs at most 18
       # write units: 2 for itself, 8 for its week and 8 for its month. That is
-      # 360 a second at the full API rate, which leaves room for retries.
-      # Totals need at most 73 read units a second: 115 weeks and 26 months.
+      # 90 a second at the full API rate, which leaves room for retries.
+      # Totals need at most 27 read units a second, for 54 weeks.
       OnDemandThroughput:
         MaxReadRequestUnits: 200
-        MaxWriteRequestUnits: 1000
+        MaxWriteRequestUnits: 400
       AttributeDefinitions:
         - AttributeName: pk
           AttributeType: S
@@ -172,7 +172,7 @@ Resources:
       AutoDeploy: true
       # One limit for everyone together, so no IP address is needed.
       DefaultRouteSettings:
-        ThrottlingRateLimit: 20
+        ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 50
       # Its own limit, so that reading totals cannot use up the limit for reports.
       RouteSettings:
