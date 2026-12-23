@@ -98,8 +98,8 @@ At most one per machine per week, covering all projects on that machine:
 
 - A small endpoint at `telemetry.domscribe.com`, with its source in this repository.
 - It rejects any unknown field or value and stores only the report and the week and month it arrived. _(clarified: a week can span two months, so monthly counts need the month.)_
-- IP addresses are necessarily visible in transit. They are not stored or logged, including by the hosting layer, and may be used only briefly in memory for rate limiting.
-- Raw reports are deleted after 13 months; weekly totals are kept.
+- IP addresses are necessarily visible in transit. They are not used, stored or logged by us, including by the hosting layer. Rate limiting is one limit for everyone together.
+- Raw reports are deleted within 13 months, and are recoverable from backups for up to 35 more days. Weekly and monthly totals are kept.
 - A public endpoint can be sent fake reports, so the totals are estimates.
 
 ## Openness
@@ -108,7 +108,7 @@ At most one per machine per week, covering all projects on that machine:
 - The release notes lead with this change, not bury it.
 - A test fails if the report schema and `TELEMETRY.md` disagree. Any new field needs a release note and shows the notice again.
 - `TECHNICAL_SPEC.md` section 11.3 is updated, since the relay will now make one outbound request.
-- Weekly totals are published.
+- Totals for finished weeks and months are published, without counts from 1 to 9.
 
 ## Testing
 

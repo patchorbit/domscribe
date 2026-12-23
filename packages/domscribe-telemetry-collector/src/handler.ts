@@ -18,7 +18,7 @@ import type {
 } from 'aws-lambda';
 
 import type { TelemetryStorage } from './storage.js';
-import { hideSmallCounts } from './suppression.js';
+import { publishTotals } from './suppression.js';
 
 const MAX_BODY_BYTES = 2048;
 const TOTALS_MAX_AGE_SECONDS = 3600;
@@ -59,12 +59,10 @@ export function createHandler(
   }
 
   async function getTotals(): Promise<APIGatewayProxyStructuredResultV2> {
-    const time = now().getTime();
+    const date = now();
+    const time = date.getTime();
     if (!cachedTotals || cachedTotals.expiresAt <= time) {
-      const totals = (await storage.totals()).map(({ period, counts }) => ({
-        period,
-        counts: hideSmallCounts(counts),
-      }));
+      const totals = publishTotals(await storage.totals(), date);
       cachedTotals = {
         body: JSON.stringify({ totals }),
         expiresAt: time + TOTALS_MAX_AGE_SECONDS * 1000,
@@ -103,7 +101,14 @@ function parseReport(
   body: string | undefined,
   isBase64Encoded: boolean,
 ): Nullable<TelemetryReport> {
-  const bytes = Buffer.from(body ?? '', isBase64Encoded ? 'base64' : 'utf8');
+  if (!body) return null;
+  // Do not decode a body that is already too long. Base64 adds a third.
+  const maxLength = isBase64Encoded
+    ? Math.ceil(MAX_BODY_BYTES / 3) * 4
+    : MAX_BODY_BYTES;
+  if (body.length > maxLength) return null;
+
+  const bytes = Buffer.from(body, isBase64Encoded ? 'base64' : 'utf8');
   if (bytes.length > MAX_BODY_BYTES) return null;
 
   try {

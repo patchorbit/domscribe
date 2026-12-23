@@ -14,7 +14,7 @@ import {
   type TelemetryReport,
 } from '@domscribe/core';
 
-import { DynamoTelemetryStorage } from './storage.js';
+import { DynamoTelemetryStorage, parseVersionList } from './storage.js';
 
 const TABLE = 'telemetry';
 
@@ -35,11 +35,12 @@ const largestReport = (): TelemetryReport =>
     firstReportThisMonth: true,
   });
 
-function setup() {
+function setup(versions = '999.999.999-alpha.999') {
   const send = vi.fn().mockResolvedValue({});
   const storage = new DynamoTelemetryStorage(
     { send } as unknown as DynamoDBClient,
     TABLE,
+    parseVersionList(versions),
   );
   return { send, storage };
 }
@@ -61,6 +62,22 @@ const conflict = () =>
     $metadata: {},
     CancellationReasons: [{ Code: 'None' }, { Code: 'TransactionConflict' }],
   });
+
+describe('parseVersionList', () => {
+  it('should accept comma-separated versions', () => {
+    expect([...parseVersionList('0.9.0, 1.0.0-rc.1')]).toEqual([
+      '0.9.0',
+      '1.0.0-rc.1',
+    ]);
+  });
+
+  it.each([undefined, '', '0.9.0,', '0.9.0;1.0.0', 'latest,0.9.0'])(
+    'should treat %j as empty',
+    (text) => {
+      expect(parseVersionList(text).size).toBe(0);
+    },
+  );
+});
 
 describe('DynamoTelemetryStorage', () => {
   describe('save', () => {
@@ -100,7 +117,6 @@ describe('DynamoTelemetryStorage', () => {
       expect(Object.values(week?.ExpressionAttributeNames ?? {})).toEqual([
         'active',
         'new',
-        'firstThisMonth',
         'version#999.999.999-alpha.999',
         'framework#next',
         'framework#nuxt',
@@ -130,6 +146,28 @@ describe('DynamoTelemetryStorage', () => {
       expect(week?.UpdateExpression).toMatch(/^ADD #c0 :one(, #c\d+ :one)+$/);
     });
 
+    it('should count 1,000 made-up versions as one', async () => {
+      const { send, storage } = setup('0.9.0,0.9.1');
+      const counted = new Set<string>();
+
+      for (let i = 0; i < 1000; i++) {
+        const version = `${i}.0.0`;
+        await storage.save({ ...largestReport(), version }, 'w', 'm', 1);
+      }
+
+      for (const [command] of send.mock.calls) {
+        const [raw, week] = command.input.TransactItems;
+        const names = Object.values<string>(
+          week.Update.ExpressionAttributeNames,
+        );
+        names
+          .filter((name) => name.startsWith('version#'))
+          .forEach((name) => counted.add(name));
+        expect(raw.Put.Item.report.S).toMatch(/"version":"\d+\.0\.0"/);
+      }
+      expect([...counted]).toEqual(['version#other']);
+    });
+
     it('should leave the month alone after the first report of the month', async () => {
       const { input, week, month } = await savedRequest({
         ...largestReport(),
@@ -142,7 +180,6 @@ describe('DynamoTelemetryStorage', () => {
       expect(month).toBeUndefined();
       expect(names).toContain('active');
       expect(names).not.toContain('new');
-      expect(names).not.toContain('firstThisMonth');
     });
 
     it('should fit the largest report in DynamoDB limits', async () => {
@@ -188,7 +225,7 @@ describe('DynamoTelemetryStorage', () => {
   });
 
   describe('totals', () => {
-    it('should query only the latest 104 weeks and 24 months', async () => {
+    it('should query a bounded number of the latest weeks and months', async () => {
       const { send, storage } = setup();
 
       await storage.totals();
@@ -202,8 +239,8 @@ describe('DynamoTelemetryStorage', () => {
           q.ScanIndexForward,
         ]),
       ).toEqual([
-        [{ S: 'totals#week' }, 104, false],
-        [{ S: 'totals#month' }, 24, false],
+        [{ S: 'totals#week' }, 115, false],
+        [{ S: 'totals#month' }, 26, false],
       ]);
     });
 

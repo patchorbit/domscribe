@@ -67,11 +67,10 @@ Other commands:
 
 - Reports go to `telemetry.domscribe.com`.
 - The collector rejects any unknown field or value. It stores the report and the week and month it arrived.
-- Your IP address is visible in transit, as it is for any web request. It is not stored or logged, and may be used only briefly in memory for rate limiting.
+- Your IP address is visible in transit, as it is for any web request. We do not use, store or log it, not even for rate limiting.
 - Raw reports are deleted within 13 months. Backups keep deleted reports recoverable for up to 35 more days. Weekly and monthly totals are kept.
-- Totals under 10 are shown as "<10". Sometimes a larger one is too, so that nobody can work out a small one by subtraction.
+- We publish totals for finished weeks and months. A count from 1 to 9 is shown as "<10". Larger numbers that would give one away are shown the same way or left out.
 - Anyone can send a fake report to a public endpoint, so the totals are estimates.
-- We publish weekly totals.
 
 ## How to check this yourself
 

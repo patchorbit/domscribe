@@ -133,6 +133,13 @@ describe('createHandler', () => {
         true,
       ],
       [
+        'a base64 body too long to be 2 KB, before decoding it',
+        Buffer.from(JSON.stringify(validReport()))
+          .toString('base64')
+          .padEnd(2733, '\n'),
+        true,
+      ],
+      [
         'a body over 2 KB in bytes but not in characters',
         JSON.stringify({ ...validReport(), os: 'é'.repeat(1000) }),
         false,
@@ -170,10 +177,12 @@ describe('createHandler', () => {
   });
 
   describe('GET /v1/totals', () => {
-    it('should return totals with counts under 10 hidden', async () => {
+    it('should return finished periods with counts under 10 hidden', async () => {
       const { send } = setup([
-        { period: '2026-W52', counts: { active: 10, new: 9 } },
-        { period: '2026-12', counts: { active: 12 } },
+        { period: '2026-W52', counts: { active: 500 } },
+        { period: '2026-W51', counts: { active: 9 } },
+        { period: '2026-W50', counts: { active: 10 } },
+        { period: '2026-12', counts: { active: 500 } },
       ]);
 
       const response = await send(getTotals());
@@ -181,8 +190,8 @@ describe('createHandler', () => {
       expect(response.statusCode).toBe(200);
       expect(JSON.parse(response.body ?? '')).toEqual({
         totals: [
-          { period: '2026-W52', counts: { active: 10, new: '<10' } },
-          { period: '2026-12', counts: { active: 12 } },
+          { period: '2026-W51', counts: { active: '<10' } },
+          { period: '2026-W50', counts: { active: 10 } },
         ],
       });
       expect(response.headers).toEqual({

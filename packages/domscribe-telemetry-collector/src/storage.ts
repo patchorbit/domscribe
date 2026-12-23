@@ -19,12 +19,14 @@ import {
   type DynamoDBClient,
   type TransactWriteItem,
 } from '@aws-sdk/client-dynamodb';
-import type { TelemetryReport } from '@domscribe/core';
+import { TelemetryReportSchema, type TelemetryReport } from '@domscribe/core';
 
 const WEEKS_PK = 'totals#week';
 const MONTHS_PK = 'totals#month';
-const MAX_WEEKS = 104;
-const MAX_MONTHS = 24;
+/** Two more than are published, because the newest may not be finished. */
+const MAX_MONTHS = 26;
+/** Enough weeks to cover all those months: a hidden week hides its months. */
+const MAX_WEEKS = 115;
 
 const MAX_ATTEMPTS = 5;
 const MAX_RETRY_DELAY_MS = 100;
@@ -51,6 +53,7 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
   constructor(
     private readonly client: DynamoDBClient,
     private readonly tableName: string,
+    private readonly knownVersions: ReadonlySet<string>,
   ) {}
 
   async save(
@@ -61,7 +64,7 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
   ): Promise<void> {
     // Random, so it says nothing about the sender or the time of arrival.
     const key = randomUUID();
-    const names = countedNames(report);
+    const names = countedNames(report, this.knownVersions);
 
     const items: TransactWriteItem[] = [
       {
@@ -136,8 +139,7 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
   }
 
   private async latest(pk: string, limit: number): Promise<PeriodTotals[]> {
-    // One page, on purpose: it holds 1 MB, which is far more than real totals
-    // need. If fake reports ever fill it, the oldest periods are left out.
+    // One page is enough: it holds 1 MB, and an item is at most about 4 KB.
     const { Items = [] } = await this.client.send(
       new QueryCommand({
         TableName: this.tableName,
@@ -151,13 +153,32 @@ export class DynamoTelemetryStorage implements TelemetryStorage {
   }
 }
 
-/** Every value in a report, except `schema`, as the name of a counter. */
-function countedNames(report: TelemetryReport): string[] {
+/**
+ * Reads a comma-separated list of versions. A badly formed list counts as empty,
+ * so a typing mistake cannot make reports fail.
+ */
+export function parseVersionList(text = ''): ReadonlySet<string> {
+  const versions = text.split(',').map((version) => version.trim());
+  const isValid = versions.every(
+    (version) => TelemetryReportSchema.shape.version.safeParse(version).success,
+  );
+  return new Set(isValid ? versions : []);
+}
+
+/**
+ * Every value in a report as the name of a counter, except `schema` and
+ * `firstReportThisMonth`. Unknown versions share one counter, so made-up ones
+ * cannot make the totals grow.
+ */
+function countedNames(
+  report: TelemetryReport,
+  knownVersions: ReadonlySet<string>,
+): string[] {
+  const version = knownVersions.has(report.version) ? report.version : 'other';
   return [
     'active',
     ...(report.firstReportEver ? ['new'] : []),
-    ...(report.firstReportThisMonth ? ['firstThisMonth'] : []),
-    `version#${report.version}`,
+    `version#${version}`,
     ...report.frameworks.map((value) => `framework#${value}`),
     ...report.bundlers.map((value) => `bundler#${value}`),
     ...report.agents.map((value) => `agent#${value}`),

@@ -5,16 +5,31 @@ Receives the anonymous usage reports described in [TELEMETRY.md](../../TELEMETRY
 | Route             | Response                                                                 |
 | ----------------- | ------------------------------------------------------------------------ |
 | `POST /v1/report` | 204 if saved. 400 if the report is invalid or over 2 KB. 503 on failure. |
-| `GET /v1/totals`  | Totals for the latest 104 weeks and 24 months, up to 1–2 hours old.      |
+| `GET /v1/totals`  | Totals for up to 53 finished weeks and 24 finished months (UTC).         |
 
 ## What it stores
 
 - **Each report**, as sent, with the ISO week and month it arrived and an expiry date. The key is random. The exact arrival time is not stored: the expiry date is counted from the start of the week.
-- **Totals** for each week and month: how many reports had each value. A month counts only an install's first report of that month.
+- **Totals** for each week and month: how many reports had each value, and how many were an install's first. A month counts only an install's first report of that month. Versions that are not on the maintainer's list of releases are counted as `other`.
 
 Raw reports expire 385 days after the start of the week they arrived. DynamoDB can take a few days to delete them, so they are gone within 13 months. Point-in-time recovery keeps deleted rows recoverable for up to 35 more days. Totals are kept.
 
-Published counts from 1 to 9 are shown as `"<10"`. If a hidden count could be worked out by subtracting the others from the total, the next smallest count in that field is shown as `"<10"` too, even if it is 10 or more.
+Point-in-time recovery has another effect: by restoring the table to different moments, a maintainer with access to it could work out when a report arrived, for up to 35 days after it did.
+
+## What it publishes
+
+Only finished weeks and months, so that nobody can read the totals twice and see what one report added.
+
+- **Weeks** have the number of reports (`active`) and how many had each value.
+- **Months** have the number of active installs (`active`) and new installs (`new`), with no breakdown. A month appears once every week that touches it has finished.
+
+No count from 1 to 9 is shown, or can be found by subtraction:
+
+- It is shown as `"<10"`. A week with under 10 reports has no breakdown.
+- A larger count is also shown as `"<10"` if it would give a small one away. So `"<10"` can stand for a larger number.
+- A field is left out if all its counts would be hidden. A month is left out if one of its weeks has under 10 reports.
+
+A missing value is either zero or hidden for one of these reasons.
 
 ## What it never stores
 
@@ -26,8 +41,8 @@ Published counts from 1 to 9 are shown as `"<10"`. If a hidden count could be wo
 
 - [`src/handler.ts`](src/handler.ts) reads only the route, the body and its encoding. In [`src/handler.spec.ts`](src/handler.spec.ts), reading the headers or the request context throws an error.
 - [`src/storage.ts`](src/storage.ts) shows every stored field.
-- [`src/suppression.ts`](src/suppression.ts) hides small counts.
-- [`template.yaml`](template.yaml) has no access logs or tracing. The function's role cannot read raw reports. Rate limiting is one limit for everyone together, not per IP address.
+- [`src/suppression.ts`](src/suppression.ts) decides what is published. Its tests try every way to split up to 45 reports over three values.
+- [`template.yaml`](template.yaml) has no access logs or tracing. The function's role can add raw reports, but cannot query or list them. Rate limiting is one limit for everyone together, not per IP address.
 
 You cannot check from here that the deployed code matches this source.
 
@@ -44,13 +59,17 @@ You need, in the same region:
 
 - An issued ACM certificate for the domain.
 - An S3 bucket for the uploaded code.
-- Room to reserve 5 units of Lambda concurrency. New accounts may need a quota increase first.
+- Room to reserve 20 units of Lambda concurrency. New accounts may need a quota increase first.
 
 You also need the public Route 53 hosted zone for the domain. Do not turn on query logging for that zone.
+
+First, update the version list: add every released version to `KNOWN_VERSIONS` below, including this one. Do this and deploy again **before each Domscribe release**. If you forget, nothing fails, but reports from the new version are counted as `version#other`. The raw reports keep the real version until they expire, but the totals are not corrected.
 
 Run from the repository root:
 
 ```bash
+KNOWN_VERSIONS=0.9.0 # comma-separated, no spaces, up to 400 characters
+
 pnpm exec nx build domscribe-telemetry-collector
 
 mkdir -p tmp
@@ -66,7 +85,8 @@ aws cloudformation deploy \
   --parameter-overrides \
     DomainName=telemetry.domscribe.com \
     CertificateArn="$CERTIFICATE_ARN" \
-    HostedZoneId="$HOSTED_ZONE_ID"
+    HostedZoneId="$HOSTED_ZONE_ID" \
+    KnownVersions="$KNOWN_VERSIONS"
 ```
 
 Then check it:
@@ -77,6 +97,21 @@ curl -i -X POST https://telemetry.domscribe.com/v1/report -d '{}' # 400
 ```
 
 Do not turn on access logs, tracing or Lambda Insights. They can record IP addresses.
+
+Set up a billing alarm for the account (AWS Budgets), as this is a public endpoint.
+
+### If the first deployment fails
+
+The table is protected, so it can stay behind when CloudFormation rolls back. Find its name, check that it is the new, empty one, and delete it with the `aws dynamodb` commands under [Tear down](#tear-down-maintainers):
+
+```bash
+TABLE=$(aws cloudformation describe-stack-resources --stack-name domscribe-telemetry \
+  --logical-resource-id Table \
+  --query "StackResources[0].PhysicalResourceId" --output text)
+echo "$TABLE"
+```
+
+Then delete the failed stack with `aws cloudformation delete-stack --stack-name domscribe-telemetry` and deploy again.
 
 ## Tear down (maintainers)
 
@@ -101,4 +136,6 @@ aws dynamodb delete-table --table-name "$TABLE"
 
 ## Limits
 
-Anyone can send fake reports, so the totals are estimates. The rate limit, five concurrent functions and a cap on table throughput limit the cost. Someone who sends thousands of made-up version numbers could still fill a week's totals (400 KB), and new values would be rejected until the next week.
+- Anyone can send fake reports, so the totals are estimates.
+- Rate limits, 20 concurrent functions and a cap on table throughput limit the cost. They do not remove it.
+- API Gateway accepts bodies up to 10 MB and passes on those that Lambda accepts. Our 2 KB check runs after that, so large bodies still use bandwidth and function time.

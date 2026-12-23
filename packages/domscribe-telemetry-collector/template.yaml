@@ -20,6 +20,12 @@ Parameters:
   HostedZoneId:
     Type: AWS::Route53::HostedZone::Id
     Description: The public Route 53 hosted zone that contains DomainName.
+  KnownVersions:
+    Type: String
+    Default: 0.9.0
+    Description: Released Domscribe versions, comma-separated without spaces. Reports from any other version are counted as "other".
+    MaxLength: 400
+    AllowedPattern: '[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?(,[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)*'
 
 Resources:
   Table:
@@ -28,10 +34,14 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
-      # A cost ceiling. Reports at the full API rate need less than this.
+      # A cost ceiling. Totals items have a fixed set of names, so each is under
+      # 4 KB, even with the longest version list. A report then needs at most 18
+      # write units: 2 for itself, 8 for its week and 8 for its month. That is
+      # 360 a second at the full API rate, which leaves room for retries.
+      # Totals need at most 73 read units a second: 115 weeks and 26 months.
       OnDemandThroughput:
         MaxReadRequestUnits: 200
-        MaxWriteRequestUnits: 400
+        MaxWriteRequestUnits: 1000
       AttributeDefinitions:
         - AttributeName: pk
           AttributeType: S
@@ -71,22 +81,28 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Sid: SaveReports
+              # The function can add raw reports, but cannot query or list them.
+              # Null: false means a request must name its partition keys.
+              - Sid: AddReports
                 Effect: Allow
-                Action:
-                  - dynamodb:PutItem
-                  - dynamodb:UpdateItem
-                Resource: !GetAtt Table.Arn
-              # The function can read totals, but never a raw report.
-              - Sid: ReadTotals
-                Effect: Allow
-                Action: dynamodb:Query
+                Action: dynamodb:PutItem
                 Resource: !GetAtt Table.Arn
                 Condition:
-                  ForAllValues:StringEquals:
-                    dynamodb:LeadingKeys:
-                      - totals#week
-                      - totals#month
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: report#*
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Sid: UpdateAndReadTotals
+                Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                Resource: !GetAtt Table.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: totals#*
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
               - Sid: WriteOwnLogs
                 Effect: Allow
                 Action:
@@ -106,10 +122,11 @@ Resources:
       MemorySize: 256
       Timeout: 5
       # A cost ceiling.
-      ReservedConcurrentExecutions: 5
+      ReservedConcurrentExecutions: 20
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
+          KNOWN_VERSIONS: !Ref KnownVersions
       LoggingConfig:
         LogGroup: !Ref LogGroup
 
@@ -147,6 +164,8 @@ Resources:
 
   Stage:
     Type: AWS::ApiGatewayV2::Stage
+    # RouteSettings can only name a route that exists.
+    DependsOn: [ReportRoute, TotalsRoute]
     Properties:
       ApiId: !Ref Api
       StageName: $default
@@ -155,6 +174,11 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 20
         ThrottlingBurstLimit: 50
+      # Its own limit, so that reading totals cannot use up the limit for reports.
+      RouteSettings:
+        GET /v1/totals:
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 5
 
   InvokePermission:
     Type: AWS::Lambda::Permission
