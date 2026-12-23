@@ -18,6 +18,12 @@ export const DomscribeConfigSchema = z.object({
     .describe(
       'Relative path from the config file to the frontend app root directory',
     ),
+  telemetry: z
+    .boolean()
+    .optional()
+    .describe(
+      'Set to false to turn off anonymous usage telemetry for this project',
+    ),
 });
 
 export type DomscribeConfig = z.infer<typeof DomscribeConfigSchema>;

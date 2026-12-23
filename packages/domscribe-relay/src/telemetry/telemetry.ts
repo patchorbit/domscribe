@@ -1,0 +1,288 @@
+/**
+ * Records local usage counts and sends the weekly anonymous report.
+ * Nothing here throws into its caller or prints anything.
+ * @module @domscribe/relay/telemetry
+ */
+import {
+  isoWeek,
+  TELEMETRY_AGENTS,
+  TELEMETRY_BUNDLERS,
+  TELEMETRY_FRAMEWORKS,
+  TELEMETRY_SCHEMA_VERSION,
+  TelemetryReportSchema,
+  toActiveDays,
+  toCountRange,
+  type TelemetryReport,
+} from '@domscribe/core';
+import { z } from 'zod';
+
+import { RELAY_VERSION } from '../version.js';
+import { detectAgent, detectFramework } from './detect.js';
+import {
+  openStore,
+  resolveStatus,
+  type TelemetryContext,
+  type TelemetryStatus,
+} from './settings.js';
+import {
+  emptyPending,
+  type TelemetryState,
+  type TelemetryStore,
+} from './store.js';
+
+/** Bump when the report changes, so everyone is shown the notice again. */
+export const NOTICE_VERSION = 1;
+
+const ENDPOINT = 'https://telemetry.domscribe.com/v1/report';
+const SEND_TIMEOUT_MS = 2000;
+const DAY_MS = 86_400_000;
+const NOTICE_PERIOD_MS = 7 * DAY_MS;
+const BLOCK_MS = 7 * DAY_MS;
+const BLOCK_REFRESH_MS = 6 * DAY_MS;
+
+export interface UsageEvent {
+  bundler?: string;
+  /** Agent or raw MCP client name. Only the matching fixed value is stored. */
+  agent?: string;
+  created?: number;
+  resolved?: number;
+}
+
+/** Count local usage for the next report. Does nothing when telemetry is off. */
+export function recordUsage(
+  event: UsageEvent,
+  ctx: TelemetryContext = {},
+): void {
+  try {
+    const store = openStore(ctx);
+    const status = resolveStatus(ctx, store.read());
+    if (!status.on) {
+      blockIfEnvironmentOff(status, store, ctx);
+      return;
+    }
+
+    const day = currentTime(ctx).toISOString().slice(0, 10);
+    const framework =
+      ctx.workspaceRoot === undefined
+        ? undefined
+        : detectFramework(ctx.workspaceRoot);
+    const bundler = TELEMETRY_BUNDLERS.find((b) => b === event.bundler);
+    const agent =
+      event.agent === undefined ? undefined : detectAgent(event.agent);
+
+    store.update((s) => {
+      // The user may have opted out since the check above.
+      if (!resolveStatus(ctx, s).on) return;
+      addUnique(s.pending.days, day);
+      addUnique(s.pending.frameworks, framework);
+      addUnique(s.pending.bundlers, bundler);
+      addUnique(s.pending.agents, agent);
+      s.pending.created += toCount(event.created);
+      s.pending.resolved += toCount(event.resolved);
+    });
+  } catch {
+    // Telemetry must never affect the caller.
+  }
+}
+
+/**
+ * The exact report that would be sent now, whether or not one is due.
+ * `undefined` if the state cannot be read or the report would be invalid.
+ */
+export function buildReport(
+  ctx: TelemetryContext = {},
+): TelemetryReport | undefined {
+  try {
+    const state = openStore(ctx).read();
+    return state && toReport(state, currentTime(ctx));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Send at most one report per week. Only the relay may call this. */
+export async function sendReportIfDue(
+  ctx: TelemetryContext = {},
+): Promise<'sent' | 'not-due' | 'off' | 'failed'> {
+  try {
+    const store = openStore(ctx);
+    const state = store.read();
+    const status = resolveStatus(ctx, state);
+    if (!status.on) {
+      blockIfEnvironmentOff(status, store, ctx);
+      return 'off';
+    }
+    if (!state || !isDue(state, currentTime(ctx))) return 'not-due';
+
+    const claim: { report?: TelemetryReport } = {};
+    const saved = store.update((s) => {
+      // Check everything again: only this copy is protected by the lock.
+      const now = currentTime(ctx);
+      if (!resolveStatus(ctx, s).on || !isDue(s, now)) return;
+      claim.report = toReport(s, now);
+      if (!claim.report) return;
+      s.lastReportedWeek = isoWeek(now);
+      s.lastReportedMonth = isoMonth(now);
+      s.pending = emptyPending();
+    });
+    if (!saved) return 'failed';
+    if (!claim.report) return 'not-due';
+
+    const env = ctx.env ?? process.env;
+    const response = await (ctx.fetch ?? fetch)(
+      env['DOMSCRIBE_TELEMETRY_ENDPOINT'] || ENDPOINT,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(claim.report),
+        redirect: 'error',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      },
+    );
+    return response.ok ? 'sent' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
+ * Save the user's choice for this machine. Turning telemetry off also deletes
+ * unsent data, and works even if the state file is damaged.
+ *
+ * @returns `false` if the choice was not saved
+ */
+export function setTelemetryEnabled(
+  on: boolean,
+  ctx: TelemetryContext = {},
+): boolean {
+  try {
+    const store = openStore(ctx);
+    if (on) return store.update((s) => void delete s.enabled);
+    return store.update(
+      (s) => {
+        s.enabled = false;
+        s.pending = emptyPending();
+      },
+      { replaceInvalid: true },
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An older relay may have started without the environment switch this process
+ * sees, so stop sending on the whole machine for a while.
+ */
+function blockIfEnvironmentOff(
+  status: TelemetryStatus,
+  store: TelemetryStore,
+  ctx: TelemetryContext,
+): void {
+  if (status.on || !['env', 'do-not-track', 'ci'].includes(status.reason)) {
+    return;
+  }
+  const now = currentTime(ctx).getTime();
+  const isBlocked = (s: TelemetryState) =>
+    parseTime(s.blockedUntil) >= now + BLOCK_REFRESH_MS;
+
+  const state = store.read();
+  if (!state || isBlocked(state)) return;
+  store.update((s) => {
+    if (!isBlocked(s)) s.blockedUntil = new Date(now + BLOCK_MS).toISOString();
+  });
+}
+
+function isDue(state: TelemetryState, now: Date): boolean {
+  const time = now.getTime();
+  // Comparisons with an invalid date are false, which means "not due".
+  const unblocked =
+    state.blockedUntil === undefined || parseTime(state.blockedUntil) <= time;
+  return (
+    unblocked &&
+    noticePeriodIsOver(state.notice, time) &&
+    isoWeek(now) !== state.lastReportedWeek &&
+    state.pending.days.length > 0
+  );
+}
+
+function noticePeriodIsOver(
+  notice: TelemetryState['notice'],
+  now: number,
+): boolean {
+  if (notice?.version !== NOTICE_VERSION) return false;
+  const shown = [notice.terminalShownAt, notice.overlayShownAt]
+    .filter((value) => value !== undefined)
+    .map(parseTime);
+  return (
+    shown.length > 0 &&
+    shown.every((time) => time <= now) &&
+    now - Math.min(...shown) >= NOTICE_PERIOD_MS
+  );
+}
+
+function toReport(
+  state: TelemetryState,
+  now: Date,
+): TelemetryReport | undefined {
+  const { pending } = state;
+  return TelemetryReportSchema.safeParse({
+    schema: TELEMETRY_SCHEMA_VERSION,
+    version: RELAY_VERSION,
+    frameworks: knownValues(TELEMETRY_FRAMEWORKS, pending.frameworks),
+    bundlers: knownValues(TELEMETRY_BUNDLERS, pending.bundlers),
+    agents: knownValues(TELEMETRY_AGENTS, pending.agents),
+    os: operatingSystem(),
+    node: Number.parseInt(process.versions.node, 10),
+    activeDays: toActiveDays(new Set(pending.days).size),
+    annotationsCreated: toCountRange(pending.created),
+    annotationsResolved: toCountRange(pending.resolved),
+    firstReportEver: state.lastReportedWeek === undefined,
+    firstReportThisMonth: state.lastReportedMonth !== isoMonth(now),
+  } satisfies TelemetryReport).data;
+}
+
+/** The listed values that occur in `found`, sorted, each once. */
+function knownValues<T extends string>(
+  list: readonly T[],
+  found: readonly string[],
+): T[] {
+  return list.filter((value) => found.includes(value)).sort();
+}
+
+function operatingSystem(): TelemetryReport['os'] {
+  switch (process.platform) {
+    case 'linux':
+      return 'linux';
+    case 'darwin':
+      return 'macos';
+    case 'win32':
+      return 'windows';
+    default:
+      return 'other';
+  }
+}
+
+function currentTime(ctx: TelemetryContext): Date {
+  return ctx.now?.() ?? new Date();
+}
+
+/** UTC month, e.g. `2026-12`. */
+function isoMonth(date: Date): string {
+  return date.toISOString().slice(0, 7);
+}
+
+/** `NaN` unless the value is a UTC ISO time; `Date.parse` accepts even "1". */
+function parseTime(value: string | undefined): number {
+  return z.iso.datetime().safeParse(value).success
+    ? Date.parse(value as string)
+    : NaN;
+}
+
+function addUnique(list: string[], value: string | undefined): void {
+  if (value !== undefined && !list.includes(value)) list.push(value);
+}
+
+function toCount(value: number | undefined): number {
+  return Number.isSafeInteger(value) ? Math.max(0, value as number) : 0;
+}
