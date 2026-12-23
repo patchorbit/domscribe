@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import * as clack from '@clack/prompts';
 
@@ -7,6 +7,7 @@ import type { InitOptions } from './types.js';
 
 vi.mock('node:fs', () => ({
   existsSync: vi.fn().mockReturnValue(true),
+  readFileSync: vi.fn(),
   writeFileSync: vi.fn(),
 }));
 
@@ -36,6 +37,8 @@ describe('runMonorepoStep', () => {
     vi.clearAllMocks();
     vi.mocked(existsSync).mockReturnValue(true);
     vi.mocked(findConfigFile).mockReturnValue(undefined);
+    vi.mocked(loadAppRoot).mockReturnValue(undefined);
+    vi.mocked(readFileSync).mockReturnValue('{ "appRoot": "old" }');
   });
 
   describe('non-interactive (--app-root flag)', () => {
@@ -235,6 +238,111 @@ describe('runMonorepoStep', () => {
 
       // Assert
       expect(writeFileSync).toHaveBeenCalled();
+    });
+  });
+
+  describe('keeps other settings in an existing config', () => {
+    const written = () =>
+      JSON.parse(vi.mocked(writeFileSync).mock.calls[0][1] as string);
+
+    it('keeps telemetry:false when --force replaces appRoot', async () => {
+      vi.mocked(readFileSync).mockReturnValue(
+        '{ "appRoot": "old", "telemetry": false }',
+      );
+      const options: InitOptions = {
+        ...baseOptions,
+        force: true,
+        appRoot: 'apps/web',
+      };
+
+      await runMonorepoStep(options, '/monorepo');
+
+      expect(written()).toEqual({ appRoot: 'apps/web', telemetry: false });
+    });
+
+    it('asks the question and merges appRoot into a config without one, without --force', async () => {
+      vi.mocked(findConfigFile).mockReturnValue(
+        '/monorepo/domscribe.config.json',
+      );
+      vi.mocked(loadAppRoot).mockReturnValue(undefined);
+      vi.mocked(readFileSync).mockReturnValue('{ "telemetry": false }');
+      vi.mocked(clack.confirm).mockResolvedValue(true);
+      vi.mocked(clack.text).mockResolvedValue('apps/web');
+
+      const result = await runMonorepoStep(baseOptions, '/monorepo');
+
+      expect(clack.confirm).toHaveBeenCalled();
+      expect(result.appRoot).toBe('/monorepo/apps/web');
+      expect(written()).toEqual({ appRoot: 'apps/web', telemetry: false });
+    });
+
+    it('merges --app-root into a config without appRoot, without --force', async () => {
+      vi.mocked(readFileSync).mockReturnValue('{ "telemetry": false }');
+
+      await runMonorepoStep({ ...baseOptions, appRoot: 'apps/web' }, '/m');
+
+      expect(written()).toEqual({ appRoot: 'apps/web', telemetry: false });
+    });
+
+    it('does not resolve a config without appRoot to cwd silently', async () => {
+      vi.mocked(findConfigFile).mockReturnValue('/m/domscribe.config.json');
+      vi.mocked(readFileSync).mockReturnValue('{ "telemetry": false }');
+      vi.mocked(clack.confirm).mockResolvedValue(false);
+
+      await runMonorepoStep(baseOptions, '/m');
+
+      expect(clack.confirm).toHaveBeenCalled();
+      expect(writeFileSync).not.toHaveBeenCalled();
+    });
+
+    it('still reuses a config that has appRoot', async () => {
+      vi.mocked(findConfigFile).mockReturnValue('/m/domscribe.config.json');
+      vi.mocked(loadAppRoot).mockReturnValue('/m/apps/web');
+
+      const result = await runMonorepoStep(baseOptions, '/m');
+
+      expect(result.appRoot).toBe('/m/apps/web');
+      expect(clack.confirm).not.toHaveBeenCalled();
+      expect(writeFileSync).not.toHaveBeenCalled();
+    });
+
+    it.each(['not json', '[1]', 'null', '"x"'])(
+      'never overwrites an unusable config (%s), even with --force',
+      async (content) => {
+        vi.mocked(readFileSync).mockReturnValue(content);
+        const exitSpy = vi
+          .spyOn(process, 'exit')
+          .mockImplementation(() => undefined as never);
+        const options: InitOptions = {
+          ...baseOptions,
+          force: true,
+          appRoot: 'apps/web',
+        };
+
+        await runMonorepoStep(options, '/monorepo');
+
+        expect(writeFileSync).not.toHaveBeenCalled();
+        expect(clack.log.error).toHaveBeenCalledWith(
+          expect.stringContaining('fix or delete'),
+        );
+        expect(exitSpy).toHaveBeenCalledWith(1);
+      },
+    );
+
+    it('shows the merged content in --dry-run', async () => {
+      vi.mocked(readFileSync).mockReturnValue('{ "telemetry": false }');
+      const options: InitOptions = {
+        ...baseOptions,
+        dryRun: true,
+        appRoot: 'apps/web',
+      };
+
+      await runMonorepoStep(options, '/monorepo');
+
+      expect(writeFileSync).not.toHaveBeenCalled();
+      const message = vi.mocked(clack.log.info).mock.calls.at(-1)?.[0];
+      expect(message).toContain('"telemetry": false');
+      expect(message).toContain('"appRoot": "apps/web"');
     });
   });
 });

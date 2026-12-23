@@ -5,13 +5,16 @@
  * code never does.
  * @module @domscribe/relay/cli/commands/telemetry
  */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { PATHS } from '@domscribe/core';
 import { Command } from 'commander';
 
 import {
-  buildEmptyReport,
-  buildReport,
   getSendOutlook,
   getTelemetryStatus,
+  previewReport,
   setTelemetryEnabled,
   type NotDue,
   type OffReason,
@@ -61,8 +64,47 @@ function describeNotDue(notDue: NotDue): string {
       return `Nothing will be sent before ${day(notDue.until)} (UTC), 7 days after the notice was shown.`;
     case 'already-reported':
       return 'Nothing more will be sent: a report was already sent this week.';
+    case 'invalid-report':
+      return 'Nothing will be sent: the saved data does not make a valid report.';
     case 'no-usage':
       return 'Nothing will be sent yet: there is no usage to report.';
+  }
+}
+
+/**
+ * A `domscribe.config.json` found from the current directory that turns
+ * telemetry off but is not at or above the app root is not used, so say so.
+ */
+function misplacedConfigWarning(
+  ctx: TelemetryContext,
+  cwd: string,
+): string | undefined {
+  if (ctx.workspaceRoot === undefined) return undefined;
+  const app = path.resolve(ctx.workspaceRoot);
+  let dir = path.resolve(cwd);
+  for (;;) {
+    const file = path.join(dir, PATHS.CONFIG_JSON_FILE);
+    const relative = path.relative(dir, app);
+    const covers = !relative.startsWith('..') && !path.isAbsolute(relative);
+    if (!covers && existsSync(file) && turnsTelemetryOff(file)) {
+      return `Warning: ${file} turns telemetry off, but its setting does not cover this app. It must be in the app's folder or a parent folder.`;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+function turnsTelemetryOff(file: string): boolean {
+  try {
+    const config: unknown = JSON.parse(readFileSync(file, 'utf-8'));
+    return (
+      typeof config === 'object' &&
+      config !== null &&
+      (config as { telemetry?: unknown }).telemetry === false
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -81,6 +123,7 @@ function describeOutlook(ctx: TelemetryContext): string {
 /** New instances let tests inject the context, with no user-facing flags. */
 export function createTelemetryCommand(
   makeContext: () => TelemetryContext = defaultContext,
+  cwd: () => string = () => process.cwd(),
 ): Command {
   const telemetry = new Command('telemetry').description(
     'Show or change anonymous usage telemetry settings',
@@ -90,7 +133,10 @@ export function createTelemetryCommand(
     new Command('status')
       .description('Show whether telemetry is on, and why not if it is off')
       .action((_options: unknown, command: Command) => {
-        const status = getTelemetryStatus(makeContext());
+        const ctx = makeContext();
+        const status = getTelemetryStatus(ctx);
+        const warning = misplacedConfigWarning(ctx, cwd());
+        if (warning) write(command, 'err', warning);
         write(
           command,
           'out',
@@ -106,15 +152,22 @@ export function createTelemetryCommand(
       .description('Print the report that would be sent, as JSON')
       .action((_options: unknown, command: Command) => {
         const ctx = makeContext();
-        let report = buildReport(ctx);
-        if (!report) {
-          report = buildEmptyReport(ctx);
+        const { report, problem } = previewReport(ctx);
+        if (problem === 'unreadable') {
           write(
             command,
             'err',
             'Settings could not be read, so this report has no usage and nothing will be sent.',
           );
+        } else if (problem === 'invalid') {
+          write(
+            command,
+            'err',
+            'The saved data is not a valid report, so this report has no usage.',
+          );
         }
+        const warning = misplacedConfigWarning(ctx, cwd());
+        if (warning) write(command, 'err', warning);
         write(command, 'out', JSON.stringify(report, null, 2));
         write(command, 'err', describeOutlook(ctx));
       }),

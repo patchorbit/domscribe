@@ -11,6 +11,7 @@ export {
   buildEmptyReport,
   buildReport,
   getSendOutlook,
+  previewReport,
   NOTICE_VERSION,
   recordUsage,
   sendReportIfDue,

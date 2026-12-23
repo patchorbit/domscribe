@@ -50,7 +50,7 @@ Any one of these is enough, and "off" always wins:
 
 - Run `npx domscribe telemetry off`. This applies to this machine.
 - Set `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`.
-- Set `"telemetry": false` in `domscribe.config.json`. This applies to everyone on the project.
+- Set `"telemetry": false` in `domscribe.config.json`. This applies to everyone on the project. The file must be in the app's folder or a parent folder; a config elsewhere, such as a sibling folder that points to the app with `appRoot`, is not used for this.
 
 When Domscribe sees `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, it stops sending on that machine for 7 days. This covers a relay that was started without it. The project setting stops counting and sending for that project only.
 

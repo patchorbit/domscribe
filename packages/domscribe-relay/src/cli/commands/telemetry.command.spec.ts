@@ -49,15 +49,19 @@ describe('telemetry command', () => {
   async function run(
     args: string[],
     ctx: Partial<TelemetryContext> = {},
+    cwd?: string,
   ): Promise<{ out: string; err: string; exitCode?: number }> {
     let out = '';
     let err = '';
-    const cmd = createTelemetryCommand(() => ({
-      configDir,
-      env: {},
-      now: () => new Date(NOW),
-      ...ctx,
-    }));
+    const cmd = createTelemetryCommand(
+      () => ({
+        configDir,
+        env: {},
+        now: () => new Date(NOW),
+        ...ctx,
+      }),
+      () => cwd ?? ctx.workspaceRoot ?? root,
+    );
     for (const c of [cmd, ...cmd.commands]) {
       c.exitOverride();
       c.configureOutput({
@@ -264,6 +268,89 @@ describe('telemetry command', () => {
       const result = await run(['on']);
       expect(result.exitCode).toBe(1);
       expect(result.err).toContain('domscribe telemetry off');
+    });
+  });
+
+  describe('a config that does not cover the app', () => {
+    const layout = (telemetry: unknown) => {
+      mkdirSync(path.join(root, 'config'), { recursive: true });
+      mkdirSync(path.join(root, 'frontend', '.domscribe'), { recursive: true });
+      writeFileSync(
+        path.join(root, 'config', 'domscribe.config.json'),
+        JSON.stringify({ appRoot: '../frontend', telemetry }),
+      );
+      return {
+        cwd: path.join(root, 'config'),
+        workspaceRoot: path.join(root, 'frontend'),
+      };
+    };
+
+    it.each(['status', 'show'])(
+      '%s warns on stderr instead of reporting off',
+      async (command) => {
+        const { cwd, workspaceRoot } = layout(false);
+        const result = await run([command], { workspaceRoot }, cwd);
+        expect(result.out).not.toContain('turned off');
+        expect(result.err).toContain(path.join(cwd, 'domscribe.config.json'));
+        expect(result.err).toContain('does not cover this app');
+        expect(result.err).toContain("app's folder or a parent folder");
+      },
+    );
+
+    it.each(['status', 'show'])(
+      '%s says nothing when the config is at or above the app',
+      async (command) => {
+        writeFileSync(
+          path.join(root, 'domscribe.config.json'),
+          '{ "telemetry": false }',
+        );
+        const web = path.join(root, 'apps', 'web');
+        mkdirSync(web, { recursive: true });
+        for (const cwd of [root, web]) {
+          const result = await run([command], { workspaceRoot: web }, cwd);
+          expect(result.err).not.toContain('does not cover');
+        }
+      },
+    );
+
+    it('says nothing when the stray config does not turn telemetry off', async () => {
+      const { cwd, workspaceRoot } = layout(true);
+      const result = await run(['status'], { workspaceRoot }, cwd);
+      expect(result.err).toBe('');
+    });
+  });
+
+  describe('show when the report is invalid', () => {
+    const original = process.versions.node;
+    afterEach(() => {
+      Object.defineProperty(process.versions, 'node', { value: original });
+    });
+
+    it('prints a valid report and does not claim it would be sent', async () => {
+      state({
+        notice: {
+          version: NOTICE_VERSION,
+          terminalShownAt: iso(NOW - 30 * DAY),
+        },
+        pending: {
+          days: ['2026-12-20'],
+          frameworks: [],
+          bundlers: [],
+          agents: [],
+          created: 0,
+          resolved: 0,
+        },
+      });
+      Object.defineProperty(process.versions, 'node', { value: '123.0.0' });
+
+      const result = await run(['show']);
+
+      expect(() =>
+        TelemetryReportSchema.parse(JSON.parse(result.out)),
+      ).not.toThrow();
+      expect(result.err).not.toContain('Settings could not be read');
+      expect(result.err).toContain('not a valid report');
+      expect(result.err).not.toContain('would be sent');
     });
   });
 

@@ -104,13 +104,47 @@ export function buildReport(
 }
 
 /**
- * A valid report with no usage, for when the saved state cannot be read.
- * Nothing is sent in that case.
+ * A valid report with no usage, for when there is no usable report to show.
+ * It is never sent. Always returns a report.
  */
-export function buildEmptyReport(
-  ctx: TelemetryContext = {},
-): TelemetryReport | undefined {
-  return toReport({ schema: 1, pending: emptyPending() }, currentTime(ctx));
+export function buildEmptyReport(ctx: TelemetryContext = {}): TelemetryReport {
+  return (
+    toReport({ schema: 1, pending: emptyPending() }, currentTime(ctx)) ?? {
+      schema: TELEMETRY_SCHEMA_VERSION,
+      version: '0.0.0',
+      frameworks: [],
+      bundlers: [],
+      agents: [],
+      os: operatingSystem(),
+      node: 0,
+      activeDays: '0',
+      annotationsCreated: '0',
+      annotationsResolved: '0',
+      firstReportEver: true,
+      firstReportThisMonth: true,
+    }
+  );
+}
+
+/**
+ * The report to show the user, and why it is empty if it is.
+ * `unreadable`: the saved state cannot be read. `invalid`: it can be read,
+ * but does not make a valid report. Either way the sender sends nothing.
+ */
+export function previewReport(ctx: TelemetryContext = {}): {
+  report: TelemetryReport;
+  problem?: 'unreadable' | 'invalid';
+} {
+  try {
+    const state = openStore(ctx).read();
+    if (!state) return { report: buildEmptyReport(ctx), problem: 'unreadable' };
+    const report = toReport(state, currentTime(ctx));
+    return report
+      ? { report }
+      : { report: buildEmptyReport(ctx), problem: 'invalid' };
+  } catch {
+    return { report: buildEmptyReport(ctx), problem: 'unreadable' };
+  }
 }
 
 export type SendOutlook =
@@ -124,7 +158,12 @@ export function getSendOutlook(ctx: TelemetryContext = {}): SendOutlook {
     const state = openStore(ctx).read();
     const status = resolveStatus(ctx, state);
     if (!status.on) return { sends: 'off', reason: status.reason };
-    const notDue = state && whyNotDue(state, currentTime(ctx));
+    const now = currentTime(ctx);
+    const notDue =
+      state &&
+      (whyNotDue(state, now) ??
+        // The sender sends nothing if the report is not valid.
+        (toReport(state, now) ? undefined : { reason: 'invalid-report' }));
     return notDue ? { sends: 'later', ...notDue } : { sends: 'due' };
   } catch {
     return { sends: 'off', reason: 'unreadable' };
@@ -230,7 +269,8 @@ export type NotDue =
   | { reason: 'notice-not-shown' }
   | { reason: 'notice-period'; until: Date }
   | { reason: 'already-reported' }
-  | { reason: 'no-usage' };
+  | { reason: 'no-usage' }
+  | { reason: 'invalid-report' };
 
 /** The first reason a report is not due, or `undefined` if it is due. */
 function whyNotDue(state: TelemetryState, now: Date): NotDue | undefined {
