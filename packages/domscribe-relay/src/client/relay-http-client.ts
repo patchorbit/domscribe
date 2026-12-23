@@ -51,6 +51,9 @@ import {
   ManifestResolveResponse,
   ManifestResolveResponseSchema,
   ManifestStatsResponse,
+  TelemetryNoticeAction,
+  TelemetryNoticeResponse,
+  TelemetryNoticeResponseSchema,
   ManifestStatsResponseSchema,
   ShutdownResponse,
   ShutdownResponseSchema,
@@ -427,6 +430,35 @@ export class RelayHttpClient {
       throw await this.parseError(response);
     }
     return ManifestStatsResponseSchema.parse(await response.json());
+  }
+
+  async getTelemetryNotice(): Promise<TelemetryNoticeResponse> {
+    return this.requestTelemetryNotice('GET');
+  }
+
+  async postTelemetryNotice(
+    action: TelemetryNoticeAction,
+  ): Promise<TelemetryNoticeResponse> {
+    return this.requestTelemetryNotice('POST', { action });
+  }
+
+  private async requestTelemetryNotice(
+    method: 'GET' | 'POST',
+    body?: { action: TelemetryNoticeAction },
+  ): Promise<TelemetryNoticeResponse> {
+    const apiPath = `${API_PATHS.BASE.replace(':version', 'v1')}${API_PATHS.TELEMETRY_NOTICE}`;
+    const url = new URL(apiPath, this.baseUrl);
+    const response = await fetch(url.toString(), {
+      method,
+      ...(body && {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+    if (!response.ok) {
+      throw await this.parseError(response);
+    }
+    return TelemetryNoticeResponseSchema.parse(await response.json());
   }
 
   async getStatus(): Promise<StatusResponse> {

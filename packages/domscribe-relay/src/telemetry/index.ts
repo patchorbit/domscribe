@@ -3,7 +3,13 @@
  * @module @domscribe/relay/telemetry
  */
 export { detectAgent, detectFramework } from './detect.js';
-export { NOTICE_TEXT, showTelemetryNotice } from './notice.js';
+export {
+  getOverlayNotice,
+  NOTICE_TEXT,
+  recordOverlayNoticeShown,
+  showTelemetryNotice,
+} from './notice.js';
+export type { OverlayNotice } from './notice.js';
 export { scheduleReports } from './schedule.js';
 export { getTelemetryStatus, TELEMETRY_OFF_VARIABLES } from './settings.js';
 export type { OffReason, TelemetryContext } from './settings.js';

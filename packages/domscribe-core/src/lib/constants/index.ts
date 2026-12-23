@@ -30,6 +30,9 @@ export const API_PATHS = {
   VERIFY_BASELINE: '/verify/baseline',
   VERIFY_CHECK: '/verify/check',
 
+  // Telemetry endpoints
+  TELEMETRY_NOTICE: '/telemetry/notice',
+
   // System endpoints
   STATUS: `/status`,
   HEALTH: `/health`,

@@ -317,6 +317,33 @@ export class RelayService {
   }
 
   /**
+   * Ask the relay whether to show the telemetry card.
+   * Never throws: if the relay cannot answer, there is no card.
+   */
+  async getTelemetryNotice(): Promise<{ show: boolean; sent: boolean }> {
+    try {
+      const notice = await this.relayHttpClient?.getTelemetryNotice();
+      return { show: notice?.show === true, sent: notice?.sent === true };
+    } catch {
+      return { show: false, sent: false };
+    }
+  }
+
+  /**
+   * Tell the relay the telemetry card was shown, or turn telemetry off.
+   * @returns whether the relay accepted it
+   */
+  async postTelemetryNotice(action: 'shown' | 'off'): Promise<boolean> {
+    try {
+      if (!this.relayHttpClient) return false;
+      await this.relayHttpClient.postTelemetryNotice(action);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Resolve element ID to source location
    */
   async resolve(entryId: string): Promise<ManifestEntry | null> {

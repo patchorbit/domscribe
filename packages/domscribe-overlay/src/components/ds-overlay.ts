@@ -14,6 +14,7 @@ import { themeStyles, utilityStyles } from '../styles/theme.js';
 import './ds-tab.js';
 import './ds-sidebar.js';
 import './ds-picker-overlay.js';
+import './ds-telemetry-notice.js';
 
 /**
  * Root overlay component
@@ -72,6 +73,11 @@ export class DsOverlay extends LitElement {
       ds-picker-overlay {
         pointer-events: auto;
       }
+
+      /* The card sets pointer events on itself, so the app stays usable. */
+      ds-telemetry-notice {
+        pointer-events: none;
+      }
     `,
   ];
 
@@ -88,6 +94,7 @@ export class DsOverlay extends LitElement {
         ${showTab ? html`<ds-tab></ds-tab>` : null}
         ${showSidebar ? html`<ds-sidebar></ds-sidebar>` : null}
         ${showPicker ? html`<ds-picker-overlay></ds-picker-overlay>` : null}
+        <ds-telemetry-notice></ds-telemetry-notice>
       </div>
     `;
   }

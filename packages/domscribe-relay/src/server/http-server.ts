@@ -29,6 +29,7 @@ import {
   registerStatusHandler,
   registerHealthHandler,
   registerShutdownHandler,
+  registerTelemetryHandlers,
 } from './handlers/index.js';
 import { createWSServer, type WSServer } from './ws-server.js';
 import {
@@ -151,6 +152,16 @@ export async function createRelayServer(
     });
   });
 
+  // Error handler. Set before the routes, which keep the handler they find.
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
+    const statusCode = error.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR;
+    reply.status(statusCode).send({
+      error: error.message,
+      code: DomscribeErrorCode.DS_INTERNAL_ERROR,
+      statusCode,
+    });
+  });
+
   // Register CORS plugin (origins are already restricted by the guard above)
   await app.register(cors, {
     origin: true,
@@ -175,6 +186,7 @@ export async function createRelayServer(
   registerStatusHandler(app, manifestReader, annotationService, statusOptions);
   registerManifestHandlers(app, manifestReader);
   registerAnnotationHandlers(app, annotationService, manifestReader);
+  registerTelemetryHandlers(app, { workspaceRoot });
 
   // Create WebSocket server
   const ws = await createWSServer({
@@ -205,16 +217,6 @@ export async function createRelayServer(
   const verifyService = new VerifyService(ws, annotationService);
   registerRoute(VerifyBaselineRoute, { app, verifyService });
   registerRoute(VerifyCheckRoute, { app, verifyService });
-
-  // Error handler
-  app.setErrorHandler((error: FastifyError, _request, reply) => {
-    const statusCode = error.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR;
-    reply.status(statusCode).send({
-      error: error.message,
-      code: DomscribeErrorCode.DS_INTERNAL_ERROR,
-      statusCode,
-    });
-  });
 
   return {
     app,
