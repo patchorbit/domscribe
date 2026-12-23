@@ -215,7 +215,10 @@ describe('RelayControl', () => {
         '{"dependencies":{"react":"1"}}',
       );
       home = createTelemetryHome();
-      stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      // The notice uses the class's own `write`, not one patched on stderr.
+      stderr = vi
+        .spyOn(Object.getPrototypeOf(process.stderr), 'write')
+        .mockReturnValue(true);
       process.stderr.isTTY = true;
       vi.mocked(isProcessRunning).mockReturnValue(true);
       vi.mocked(RelayHttpClient).mockImplementation(function () {

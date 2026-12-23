@@ -80,7 +80,10 @@ describe('showTelemetryNotice', () => {
 
   it('should use stderr by default and never stdout', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
-    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    // stdout may share this class, so check which stream it was called on.
+    const write = vi
+      .spyOn(Object.getPrototypeOf(process.stderr), 'write')
+      .mockReturnValue(true);
     const { isTTY } = process.stderr;
     process.stderr.isTTY = true;
     try {
@@ -89,7 +92,8 @@ describe('showTelemetryNotice', () => {
       process.stderr.isTTY = isTTY;
     }
 
-    expect(stderr.mock.calls.map(([text]) => text)).toEqual([NOTICE_TEXT]);
+    expect(write.mock.calls.map(([text]) => text)).toEqual([NOTICE_TEXT]);
+    expect(write.mock.contexts[0]).toBe(process.stderr);
     expect(stdout).not.toHaveBeenCalled();
   });
 
@@ -251,23 +255,23 @@ describe('showTelemetryNotice', () => {
     expect(stream.text()).toBe('');
   });
 
-  it('should print to the stream even if a logger has wrapped it', () => {
+  it('should reach the stream even if its write was patched', () => {
     const stream = terminal();
-    const toStdout = vi.fn();
-    // What Nuxt's logger, consola, does to stderr.
-    Object.assign(stream, { __write: stream.write, write: toStdout });
+    const elsewhere = terminal();
+    // `nuxt dev` patches stderr like this, to send the text to stdout.
+    stream.write = (text: string | Uint8Array) => elsewhere.write(text);
 
     expect(showTelemetryNotice(context({ stream }))).toBe(true);
 
     expect(stream.text()).toBe(NOTICE_TEXT);
-    expect(toStdout).not.toHaveBeenCalled();
+    expect(elsewhere.text()).toBe('');
   });
 
   it('should not count the notice as shown when printing throws', () => {
     const stream = terminal();
-    stream.write = () => {
+    vi.spyOn(Writable.prototype, 'write').mockImplementation(() => {
       throw new Error('closed');
-    };
+    });
 
     expect(showTelemetryNotice(context({ stream }))).toBe(false);
 

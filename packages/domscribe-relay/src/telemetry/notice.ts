@@ -141,22 +141,26 @@ export function recordOverlayNoticeShown(ctx: TelemetryContext = {}): boolean {
   }
 }
 
-/**
- * `consola`, the logger that `nuxt dev` uses, replaces `write` on stderr and
- * sends the text to stdout. It keeps the original as `__write`.
- */
-type MaybeWrapped = NodeJS.WriteStream & { __write?: WriteText };
+function print(stream: NodeJS.WriteStream): void {
+  // Without a listener, a closed terminal would crash the dev server.
+  const ignore = () => undefined;
+  stream.once('error', ignore);
+  unpatchedWrite(stream).call(stream, NOTICE_TEXT, (error) => {
+    if (!error) stream.off('error', ignore);
+  });
+}
+
 type WriteText = (
   text: string,
   onDone: (error?: Error | null) => void,
 ) => boolean;
 
-function print(stream: MaybeWrapped): void {
-  // Without a listener, a closed terminal would crash the dev server.
-  const ignore = () => undefined;
-  stream.once('error', ignore);
-  const write: WriteText = stream.__write ?? stream.write;
-  write.call(stream, NOTICE_TEXT, (error) => {
-    if (!error) stream.off('error', ignore);
-  });
+/**
+ * The `write` of the stream's class. A dev server may patch `write` on stderr
+ * itself: `nuxt dev` does, and sends the text to stdout.
+ */
+function unpatchedWrite(stream: NodeJS.WriteStream): WriteText {
+  const prototype: Partial<NodeJS.WriteStream> | null =
+    Object.getPrototypeOf(stream);
+  return prototype?.write ?? stream.write;
 }

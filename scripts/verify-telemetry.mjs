@@ -34,6 +34,8 @@ import {
   stopOwnedProcess,
 } from './fixtures/replay-process.mjs';
 
+const BUILD_HINT =
+  'Run: pnpm exec nx run-many -t build --exclude domscribe-test-fixtures';
 const DAY_MS = 86_400_000;
 const START_TIMEOUT_MS = 20_000;
 /** How long to wait before deciding that no request is coming. */
@@ -72,12 +74,18 @@ function installBuilt(name) {
   const built = join(workspace, 'dist/packages', directory);
   assert(
     existsSync(join(built, 'package.json')),
-    `${name} is not built. Run: pnpm exec nx run-many -t build --exclude domscribe-test-fixtures`,
+    `${name} is not built. ${BUILD_HINT}`,
   );
   cpSync(built, target, { recursive: true });
 
   const manifest = JSON.parse(
     readFileSync(join(target, 'package.json'), 'utf8'),
+  );
+  // `sync-dist` fixes these. Building the whole repository runs it, but building
+  // one package leaves its exports pointing at the sources.
+  assert(
+    !JSON.stringify(manifest.exports ?? {}).includes('./src/'),
+    `${name} exports its sources. ${BUILD_HINT}`,
   );
   for (const dependency of Object.keys(manifest.dependencies ?? {})) {
     if (dependency.startsWith('@domscribe/')) {
@@ -101,6 +109,9 @@ const importBuilt = (path) => import(pathToFileURL(join(modules, path)).href);
 const { TelemetryReportSchema } = await importBuilt('@domscribe/core/index.js');
 const { TELEMETRY_OFF_VARIABLES } = await importBuilt(
   '@domscribe/relay/telemetry/settings.js',
+);
+const { NOTICE_VERSION } = await importBuilt(
+  '@domscribe/relay/telemetry/telemetry.js',
 );
 
 /** The collector's stand-in. `answers: false` accepts a request and hangs. */
@@ -202,7 +213,10 @@ async function createUsedHome(name, { noticeDaysAgo } = {}) {
       home.stateFile,
       JSON.stringify({
         schema: 1,
-        notice: { version: 1, terminalShownAt: shownAt.toISOString() },
+        notice: {
+          version: NOTICE_VERSION,
+          terminalShownAt: shownAt.toISOString(),
+        },
         pending: {
           days: [],
           frameworks: [],
