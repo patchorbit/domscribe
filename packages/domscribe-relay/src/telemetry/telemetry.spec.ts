@@ -5,7 +5,6 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,14 +71,14 @@ describe('telemetry', () => {
       ['env', { DOMSCRIBE_TELEMETRY: '0' }],
       ['do-not-track', { DO_NOT_TRACK: '1' }],
       ['ci', { CI: 'true' }],
-    ])('should not send and should block for 7 days on %s', async (_, env) => {
+    ])('should not send and should block for 8 days on %s', async (_, env) => {
       makeDue();
 
       expect(await sendReportIfDue(context({ env }))).toBe('off');
-      expect(store.read()?.blockedUntil).toBe(ago(-7 * DAY));
+      expect(store.read()?.blockedUntil).toBe(ago(-8 * DAY));
 
       expect(await sendReportIfDue(context())).toBe('not-due');
-      time += 7 * DAY - 1;
+      time += 8 * DAY - 1;
       expect(await sendReportIfDue(context())).toBe('not-due');
       expect(fetchSpy).not.toHaveBeenCalled();
       time += 1;
@@ -97,7 +96,7 @@ describe('telemetry', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('should extend the block only when under 6 days are left', () => {
+    it('should extend the block only when under 7 days are left', () => {
       const env = { DO_NOT_TRACK: '1' };
       recordUsage({}, context({ env }));
       const first = store.read()?.blockedUntil;
@@ -108,7 +107,26 @@ describe('telemetry', () => {
 
       time += 1;
       recordUsage({}, context({ env }));
-      expect(store.read()?.blockedUntil).toBe(ago(-7 * DAY));
+      expect(store.read()?.blockedUntil).toBe(ago(-8 * DAY));
+    });
+
+    it('should block for 7 full days after the last sighting', async () => {
+      const env = { DO_NOT_TRACK: '1' };
+      makeDue();
+      recordUsage({}, context({ env }));
+      time += DAY - 60_000;
+      recordUsage({}, context({ env }));
+      const lastSeen = time;
+
+      for (time += HOUR; time < lastSeen + 7 * DAY; time += HOUR) {
+        expect(await sendReportIfDue(context())).toBe('not-due');
+      }
+      time = lastSeen + 7 * DAY - 1;
+      expect(await sendReportIfDue(context())).toBe('not-due');
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      time = lastSeen + 8 * DAY;
+      expect(await sendReportIfDue(context())).toBe('sent');
     });
 
     it('should stop only the project that turned telemetry off', async () => {
@@ -346,10 +364,7 @@ describe('telemetry', () => {
 
     it('should not send when the week cannot be claimed', async () => {
       makeDue();
-      const lock = path.join(configDir, 'telemetry.lock');
-      writeFileSync(lock, 'other');
-      const later = new Date(Date.now() + DAY);
-      utimesSync(lock, later, later);
+      writeFileSync(path.join(configDir, 'telemetry.lock'), 'other');
 
       expect(await sendReportIfDue(context())).toBe('failed');
       expect(fetchSpy).not.toHaveBeenCalled();

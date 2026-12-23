@@ -1,9 +1,12 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -13,6 +16,16 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { defaultConfigDir, TelemetryStore } from './store.js';
+
+// Real file system, with calls that a test can make fail.
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    openSync: vi.fn(fs.openSync),
+    renameSync: vi.fn(fs.renameSync),
+  };
+});
 
 describe('TelemetryStore', () => {
   let root: string;
@@ -160,6 +173,70 @@ describe('TelemetryStore', () => {
     expect(store.update((s) => void (s.pending.created = 1))).toBe(true);
     expect(existsSync(lock)).toBe(false);
   });
+
+  it('should replace a lock dated far in the future', () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(lock, 'other');
+    const future = new Date(Date.now() + 365 * 86_400_000);
+    utimesSync(lock, future, future);
+
+    expect(store.update((s) => void (s.pending.created = 1))).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  describe.each(['EPERM', 'EACCES'])('when Windows reports %s', (code) => {
+    const fail = () => {
+      throw Object.assign(new Error(code), { code });
+    };
+
+    afterEach(() => {
+      vi.mocked(openSync).mockReset();
+      vi.mocked(renameSync).mockReset();
+    });
+
+    it('should retry creating the lock', () => {
+      vi.mocked(openSync)
+        .mockImplementationOnce(fail)
+        .mockImplementationOnce(fail);
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(true);
+      expect(store.read()?.pending.created).toBe(1);
+    });
+
+    it('should retry replacing the file', () => {
+      vi.mocked(renameSync)
+        .mockImplementationOnce(fail)
+        .mockImplementationOnce(fail);
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(true);
+      expect(store.read()?.pending.created).toBe(1);
+      expect(readdirSync(dir)).toEqual(['telemetry.json']);
+    });
+
+    it('should give up and clean up if the file stays locked', () => {
+      vi.mocked(renameSync).mockImplementation(fail);
+      const start = performance.now();
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(false);
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'should give up quickly when the directory is not writable',
+    () => {
+      mkdirSync(dir, { recursive: true });
+      chmodSync(dir, 0o500);
+      const start = performance.now();
+
+      expect(store.update((s) => void (s.pending.created = 1))).toBe(false);
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      chmodSync(dir, 0o700);
+    },
+  );
 
   it('should not write or release after losing the lock', () => {
     const ok = store.update((s) => {

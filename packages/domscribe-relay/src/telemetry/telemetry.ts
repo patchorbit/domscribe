@@ -37,8 +37,10 @@ const ENDPOINT = 'https://telemetry.domscribe.com/v1/report';
 const SEND_TIMEOUT_MS = 2000;
 const DAY_MS = 86_400_000;
 const NOTICE_PERIOD_MS = 7 * DAY_MS;
-const BLOCK_MS = 7 * DAY_MS;
-const BLOCK_REFRESH_MS = 6 * DAY_MS;
+/** Sending stops for at least this long after an off switch was last seen. */
+const MIN_BLOCK_MS = 7 * DAY_MS;
+/** One day longer, so the file is rewritten about once a day at most. */
+const BLOCK_MS = MIN_BLOCK_MS + DAY_MS;
 
 export interface UsageEvent {
   bundler?: string;
@@ -184,7 +186,7 @@ function blockIfEnvironmentOff(
   }
   const now = currentTime(ctx).getTime();
   const isBlocked = (s: TelemetryState) =>
-    parseTime(s.blockedUntil) >= now + BLOCK_REFRESH_MS;
+    parseTime(s.blockedUntil) >= now + MIN_BLOCK_MS;
 
   const state = store.read();
   if (!state || isBlocked(state)) return;

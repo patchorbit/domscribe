@@ -141,10 +141,11 @@ export class TelemetryStore {
     fn: (s: TelemetryState) => void,
     { replaceInvalid = false }: { replaceInvalid?: boolean } = {},
   ): boolean {
+    const deadline = performance.now() + LOCK_WAIT_MS;
     let token: string | undefined;
     try {
       mkdirSync(this.configDir, { recursive: true, mode: 0o700 });
-      token = this.lock();
+      token = this.lock(deadline);
       if (!token) return false;
 
       const current = this.read();
@@ -158,7 +159,7 @@ export class TelemetryStore {
       if (!TelemetryStateSchema.safeParse(JSON.parse(after)).success) {
         return false;
       }
-      return this.write(state, token);
+      return this.write(state, token, deadline);
     } catch {
       return false;
     } finally {
@@ -167,35 +168,43 @@ export class TelemetryStore {
   }
 
   /** Replace the file in one step, so readers never see partial content. */
-  private write(state: TelemetryState, token: string): boolean {
+  private write(
+    state: TelemetryState,
+    token: string,
+    deadline: number,
+  ): boolean {
     const tempPath = `${this.filePath}.${token}.tmp`;
     try {
       writeFileSync(tempPath, JSON.stringify(state, null, 2), {
         flag: 'wx',
         mode: 0o600,
       });
-      // If this process was paused, another may have taken the lock as stale.
-      if (!this.ownsLock(token)) throw new Error('Lock lost');
-      renameSync(tempPath, this.filePath);
-      return true;
+      const saved = retryUntil(deadline, () => {
+        // If this process was paused, another may have taken the lock as stale.
+        if (!this.ownsLock(token)) throw new Error('Lock lost');
+        try {
+          renameSync(tempPath, this.filePath);
+          return true;
+        } catch (error) {
+          if (isTemporary(error)) return undefined;
+          throw error;
+        }
+      });
+      if (saved) return true;
     } catch {
-      removeQuietly(tempPath);
-      return false;
+      // Clean up below.
     }
+    removeQuietly(tempPath);
+    return false;
   }
 
   /** @returns a token that proves ownership, or `undefined` after the wait */
-  private lock(): string | undefined {
-    const deadline = performance.now() + LOCK_WAIT_MS;
-    for (;;) {
+  private lock(deadline: number): string | undefined {
+    return retryUntil(deadline, () => {
       const token = this.tryLock();
-      if (token) return token;
-
-      this.removeStaleLock();
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) return undefined;
-      sleep(Math.min(LOCK_RETRY_MS, remaining));
-    }
+      if (!token) this.removeStaleLock();
+      return token;
+    });
   }
 
   private tryLock(): string | undefined {
@@ -203,7 +212,7 @@ export class TelemetryStore {
     try {
       fd = openSync(this.lockPath, 'wx', 0o600);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined;
+      if (isTemporary(error)) return undefined;
       throw error;
     }
     const token = randomUUID();
@@ -220,7 +229,9 @@ export class TelemetryStore {
 
   private removeStaleLock(): void {
     try {
-      if (Date.now() - statSync(this.lockPath).mtimeMs > LOCK_STALE_MS) {
+      // Absolute, because the clock may have moved back since it was created.
+      const age = Math.abs(Date.now() - statSync(this.lockPath).mtimeMs);
+      if (age > LOCK_STALE_MS) {
         unlinkSync(this.lockPath);
       }
     } catch {
@@ -246,6 +257,29 @@ function removeQuietly(filePath: string): void {
     unlinkSync(filePath);
   } catch {
     // Nothing useful to do.
+  }
+}
+
+/**
+ * Whether trying again may help. Windows reports EPERM or EACCES for a file
+ * that is being deleted, or replaced while another process reads it.
+ */
+function isTemporary(error: unknown): boolean {
+  const { code } = error as NodeJS.ErrnoException;
+  return code === 'EEXIST' || code === 'EPERM' || code === 'EACCES';
+}
+
+/** Try at least once, until there is a result or the deadline has passed. */
+function retryUntil<T>(
+  deadline: number,
+  attempt: () => T | undefined,
+): T | undefined {
+  for (;;) {
+    const result = attempt();
+    if (result !== undefined) return result;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return undefined;
+    sleep(Math.min(LOCK_RETRY_MS, remaining));
   }
 }
 
