@@ -21,6 +21,7 @@ import { detectAgent, detectFramework } from './detect.js';
 import {
   openStore,
   resolveStatus,
+  type OffReason,
   type TelemetryContext,
   type TelemetryStatus,
 } from './settings.js';
@@ -99,6 +100,34 @@ export function buildReport(
     return state && toReport(state, currentTime(ctx));
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * A valid report with no usage, for when the saved state cannot be read.
+ * Nothing is sent in that case.
+ */
+export function buildEmptyReport(
+  ctx: TelemetryContext = {},
+): TelemetryReport | undefined {
+  return toReport({ schema: 1, pending: emptyPending() }, currentTime(ctx));
+}
+
+export type SendOutlook =
+  | { sends: 'off'; reason: OffReason }
+  | { sends: 'due' }
+  | ({ sends: 'later' } & NotDue);
+
+/** Whether, and when, the pending report would be sent. Never throws. */
+export function getSendOutlook(ctx: TelemetryContext = {}): SendOutlook {
+  try {
+    const state = openStore(ctx).read();
+    const status = resolveStatus(ctx, state);
+    if (!status.on) return { sends: 'off', reason: status.reason };
+    const notDue = state && whyNotDue(state, currentTime(ctx));
+    return notDue ? { sends: 'later', ...notDue } : { sends: 'due' };
+  } catch {
+    return { sends: 'off', reason: 'unreadable' };
   }
 }
 
@@ -195,32 +224,56 @@ function blockIfEnvironmentOff(
   });
 }
 
-function isDue(state: TelemetryState, now: Date): boolean {
+/** Why a report would not be sent now. `until` is when that stops, if known. */
+export type NotDue =
+  | { reason: 'blocked'; until?: Date }
+  | { reason: 'notice-not-shown' }
+  | { reason: 'notice-period'; until: Date }
+  | { reason: 'already-reported' }
+  | { reason: 'no-usage' };
+
+/** The first reason a report is not due, or `undefined` if it is due. */
+function whyNotDue(state: TelemetryState, now: Date): NotDue | undefined {
   const time = now.getTime();
   // Comparisons with an invalid date are false, which means "not due".
-  const unblocked =
-    state.blockedUntil === undefined || parseTime(state.blockedUntil) <= time;
-  return (
-    unblocked &&
-    noticePeriodIsOver(state.notice, time) &&
-    isoWeek(now) !== state.lastReportedWeek &&
-    state.pending.days.length > 0
-  );
+  if (state.blockedUntil !== undefined) {
+    const until = parseTime(state.blockedUntil);
+    if (!(until <= time)) {
+      return {
+        reason: 'blocked',
+        until: Number.isNaN(until) ? undefined : new Date(until),
+      };
+    }
+  }
+  const notice = noticeShown(state.notice);
+  if (!notice) return { reason: 'notice-not-shown' };
+  if (!(notice.latest <= time && time - notice.earliest >= NOTICE_PERIOD_MS)) {
+    return {
+      reason: 'notice-period',
+      until: new Date(notice.earliest + NOTICE_PERIOD_MS),
+    };
+  }
+  if (isoWeek(now) === state.lastReportedWeek) {
+    return { reason: 'already-reported' };
+  }
+  if (state.pending.days.length === 0) return { reason: 'no-usage' };
+  return undefined;
 }
 
-function noticePeriodIsOver(
+function isDue(state: TelemetryState, now: Date): boolean {
+  return whyNotDue(state, now) === undefined;
+}
+
+/** When the current notice was first and last shown, if validly recorded. */
+function noticeShown(
   notice: TelemetryState['notice'],
-  now: number,
-): boolean {
-  if (notice?.version !== NOTICE_VERSION) return false;
+): { earliest: number; latest: number } | undefined {
+  if (notice?.version !== NOTICE_VERSION) return undefined;
   const shown = [notice.terminalShownAt, notice.overlayShownAt]
     .filter((value) => value !== undefined)
     .map(parseTime);
-  return (
-    shown.length > 0 &&
-    shown.every((time) => time <= now) &&
-    now - Math.min(...shown) >= NOTICE_PERIOD_MS
-  );
+  if (shown.length === 0 || shown.some(Number.isNaN)) return undefined;
+  return { earliest: Math.min(...shown), latest: Math.max(...shown) };
 }
 
 function toReport(

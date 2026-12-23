@@ -6,6 +6,7 @@
  *   stop    - Stop a running daemon
  *   status  - Check relay status
  *   mcp     - Start MCP adapter for agent integration
+ *   telemetry - Show or change anonymous usage telemetry
  */
 import { Command } from 'commander';
 import { RELAY_VERSION } from '../version.js';
@@ -15,6 +16,7 @@ import { StopCommand } from './commands/stop.command.js';
 import { StatusCommand } from './commands/status.command.js';
 import { IssueCommand } from './commands/issue.command.js';
 import { McpCommand } from './commands/mcp.command.js';
+import { TelemetryCommand } from './commands/telemetry.command.js';
 
 const program = new Command();
 
@@ -49,6 +51,11 @@ program.addCommand(McpCommand);
  * init command - Initialize Domscribe for a coding agent
  */
 program.addCommand(InitCommand);
+
+/**
+ * telemetry command - Show or change anonymous usage telemetry
+ */
+program.addCommand(TelemetryCommand);
 
 export { program };
 

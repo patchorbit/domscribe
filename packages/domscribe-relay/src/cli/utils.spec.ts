@@ -112,4 +112,40 @@ describe('getWorkspaceRoot', () => {
     // Assert
     expect(result).toBeUndefined();
   });
+
+  it('should skip a config without appRoot at cwd and keep searching', () => {
+    // Arrange
+    vi.mocked(existsSync).mockReturnValue(false);
+    vi.mocked(statSync).mockReturnValue({
+      isDirectory: () => true,
+    } as ReturnType<typeof statSync>);
+    vi.mocked(findConfigFile).mockReturnValue('/project/domscribe.config.json');
+    vi.mocked(loadAppRoot).mockReturnValue(undefined);
+
+    // Act
+    const result = getWorkspaceRoot();
+
+    // Assert
+    expect(result).toBeUndefined();
+  });
+
+  it('should continue walking up past a config without appRoot', () => {
+    // Arrange
+    vi.mocked(existsSync).mockReturnValue(false);
+    vi.mocked(statSync).mockReturnValue({
+      isDirectory: () => true,
+    } as ReturnType<typeof statSync>);
+    vi.mocked(findConfigFile).mockImplementation((dir) =>
+      dir === '/' ? '/domscribe.config.json' : '/sub/domscribe.config.json',
+    );
+    vi.mocked(loadAppRoot).mockImplementation((p) =>
+      p === '/domscribe.config.json' ? '/apps/web' : undefined,
+    );
+
+    // Act
+    const result = getWorkspaceRoot();
+
+    // Assert
+    expect(result).toBe('/apps/web');
+  });
 });

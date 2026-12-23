@@ -8,10 +8,12 @@ export type { OffReason, TelemetryContext } from './settings.js';
 export { TelemetryStore } from './store.js';
 export type { TelemetryState } from './store.js';
 export {
+  buildEmptyReport,
   buildReport,
+  getSendOutlook,
   NOTICE_VERSION,
   recordUsage,
   sendReportIfDue,
   setTelemetryEnabled,
 } from './telemetry.js';
-export type { UsageEvent } from './telemetry.js';
+export type { NotDue, SendOutlook, UsageEvent } from './telemetry.js';

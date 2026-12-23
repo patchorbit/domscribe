@@ -72,7 +72,8 @@ export async function runMonorepoStep(
   // Config already exists — reuse it unless --force
   const existingConfig = findConfigFile(cwd);
   if (existingConfig && !options.force) {
-    const appRoot = loadAppRoot(existingConfig);
+    // A config without `appRoot` only holds other settings (e.g. telemetry).
+    const appRoot = loadAppRoot(existingConfig) ?? cwd;
     clack.log.info(`Using existing config: ${path.basename(existingConfig)}`);
     return { appRoot };
   }
