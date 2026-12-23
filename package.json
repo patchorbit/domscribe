@@ -134,18 +134,11 @@
   },
   "packageManager": "pnpm@9.12.0",
   "pnpm": {
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-42h4-gpjh-8xhf",
-        "GHSA-67qx-9g9r-35qr"
-      ]
-    },
     "overrides": {
       "nx>axios": "^1.20.0",
       "nx>follow-redirects": "^1.16.2",
       "nx>brace-expansion": "^5.0.12",
       "nx>smol-toml": "^1.9.1",
-      "postcss-selector-parser@<7.1.6": "^7.1.7",
       "@docker/sandboxes@0.53.0>undici": "6.29.1",
       "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
       "ws@>=8.0.0 <8.23.0": "^8.23.0",
@@ -154,7 +147,10 @@
       "terser@>=5.0.0 <5.51.3": "^5.51.3",
       "semver@>=6.0.0 <6.3.2": "^6.3.2",
       "semver@>=7.0.0 <7.8.6": "^7.8.6",
-      "parse5@>=8.0.0 <8.1.1": "^8.1.1"
+      "parse5@>=8.0.0 <8.1.1": "^8.1.1",
+      "postcss-selector-parser@<7.1.8": "^7.1.8",
+      "renderkid>css-select": "^7.0.0",
+      "renderkid>htmlparser2": "^12.0.0"
     }
   }
 }
