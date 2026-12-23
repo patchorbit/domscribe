@@ -58,6 +58,11 @@ jobs:
 
       - run: pnpm exec nx run-many -t lint test build typecheck --exclude domscribe-test-fixtures
 
+      # Uses the packages built in the previous step.
+      - name: Verify telemetry end to end
+        timeout-minutes: 5
+        run: node scripts/verify-telemetry.mjs
+
       - name: Update coverage badge
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:

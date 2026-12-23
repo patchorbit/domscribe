@@ -62,6 +62,55 @@ describe('scheduleReports', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('should use DOMSCRIBE_TELEMETRY_DELAY_MS for the first check only', async () => {
+    makeDue();
+    const env = { DOMSCRIBE_TELEMETRY_DELAY_MS: '100' };
+    const stop = scheduleReports({ configDir, env, fetch: fetchSpy });
+
+    await vi.advanceTimersByTimeAsync(99);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 7 * DAY);
+    recordUsage({}, { configDir, env: {} });
+    await vi.advanceTimersByTimeAsync(3_600_000 - 1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('should not let the delay shorten the 7 days after the notice', async () => {
+    const terminalShownAt = new Date(Date.now() - 6 * DAY).toISOString();
+    new TelemetryStore(configDir).update((s) => {
+      s.notice = { version: NOTICE_VERSION, terminalShownAt };
+    });
+    recordUsage({}, { configDir, env: {} });
+    const env = { DOMSCRIBE_TELEMETRY_DELAY_MS: '0' };
+
+    const stop = scheduleReports({ configDir, env, fetch: fetchSpy });
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it.each(['', ' ', '-1', '1.5', '1e3', 'soon', 'Infinity', '2147483648'])(
+    'should wait the normal 30 seconds if the delay is %j',
+    async (delay) => {
+      makeDue();
+      const env = { DOMSCRIBE_TELEMETRY_DELAY_MS: delay };
+      const stop = scheduleReports({ configDir, env, fetch: fetchSpy });
+
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      stop();
+    },
+  );
+
   it('should not check after it was stopped', async () => {
     makeDue();
     const stop = scheduleReports({ configDir, env: {}, fetch: fetchSpy });

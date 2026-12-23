@@ -141,11 +141,22 @@ export function recordOverlayNoticeShown(ctx: TelemetryContext = {}): boolean {
   }
 }
 
-function print(stream: NodeJS.WriteStream): void {
+/**
+ * `consola`, the logger that `nuxt dev` uses, replaces `write` on stderr and
+ * sends the text to stdout. It keeps the original as `__write`.
+ */
+type MaybeWrapped = NodeJS.WriteStream & { __write?: WriteText };
+type WriteText = (
+  text: string,
+  onDone: (error?: Error | null) => void,
+) => boolean;
+
+function print(stream: MaybeWrapped): void {
   // Without a listener, a closed terminal would crash the dev server.
   const ignore = () => undefined;
   stream.once('error', ignore);
-  stream.write(NOTICE_TEXT, (error) => {
+  const write: WriteText = stream.__write ?? stream.write;
+  write.call(stream, NOTICE_TEXT, (error) => {
     if (!error) stream.off('error', ignore);
   });
 }

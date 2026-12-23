@@ -289,6 +289,8 @@ Decisions:
 
 ### Task 6: Collector
 
+_The final limits and the weekly-only publishing are described in the [collector README](../../../packages/domscribe-telemetry-collector/README.md). They replace the rates and monthly totals below._
+
 **Files:**
 
 - Create in `packages/domscribe-telemetry-collector/`: `package.json` (`"private": true`), `project.json` (tags `scope:infra`, `type:app`), tsconfig files, `vite.config.ts`, `src/handler.ts`, `src/handler.spec.ts`, `src/storage.ts`, `template.yaml`, `README.md`
@@ -347,5 +349,6 @@ Decisions:
 - [ ] **Step 1:** Maintainer confirms the privacy-rules check in the spec's "Before release" section.
 - [ ] **Step 2:** Deploy the collector stack to AWS, with a certificate and Route 53 record for `telemetry.domscribe.com`. Check: a valid POST returns 204, an invalid one 400, and no log line contains the caller's IP. Delete the test data.
 - [ ] **Step 3:** Publish `https://domscribe.com/telemetry` from the private `domscribe-website` repository, with the same content as `TELEMETRY.md`.
-- [ ] **Step 4:** Merge, then release 0.9.0. This needs a working npm credential: the current token expires 2026-12-29.
-- [ ] **Step 5:** Install 0.9.0 from npm in a clean project. Confirm the notice appears, `telemetry show` matches `TELEMETRY.md`, and `telemetry off` works.
+- [ ] **Step 4:** Before releasing any new version, including this one, add it to the collector's version list (`KNOWN_VERSIONS`) and deploy the collector again. Otherwise its reports are counted as `other`.
+- [ ] **Step 5:** Merge, then release 0.9.0. This needs a working npm credential: the current token expires 2026-12-29.
+- [ ] **Step 6:** Install 0.9.0 from npm in a clean project. Confirm the notice appears, `telemetry show` matches `TELEMETRY.md`, and `telemetry off` works.

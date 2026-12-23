@@ -3,7 +3,7 @@
 Domscribe collects anonymous usage statistics, starting with version 0.9.0.
 
 We want to know how many people use Domscribe and how. That is all.
-It contains no code, no file paths and no project names. There is no ID.
+A report contains no code, no file paths and no project names. There is no ID.
 
 ## What is sent
 

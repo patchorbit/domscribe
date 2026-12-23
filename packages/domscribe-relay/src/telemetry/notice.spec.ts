@@ -251,6 +251,18 @@ describe('showTelemetryNotice', () => {
     expect(stream.text()).toBe('');
   });
 
+  it('should print to the stream even if a logger has wrapped it', () => {
+    const stream = terminal();
+    const toStdout = vi.fn();
+    // What Nuxt's logger, consola, does to stderr.
+    Object.assign(stream, { __write: stream.write, write: toStdout });
+
+    expect(showTelemetryNotice(context({ stream }))).toBe(true);
+
+    expect(stream.text()).toBe(NOTICE_TEXT);
+    expect(toStdout).not.toHaveBeenCalled();
+  });
+
   it('should not count the notice as shown when printing throws', () => {
     const stream = terminal();
     stream.write = () => {

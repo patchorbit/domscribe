@@ -183,3 +183,4 @@ This assumes:
 - 13 million reports and 2.6 million totals requests.
 - First row: 18 write units a report and 100 ms of function time a request.
 - "Other" is table reads, about 0.25 MB sent for each totals request, logs, and the first month of storage. Raw reports stay for up to 13 months, so storage adds more each month.
+- The data transfer and log prices are approximate.

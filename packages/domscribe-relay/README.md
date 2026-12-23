@@ -20,6 +20,7 @@ domscribe status    # Check relay daemon status
 domscribe stop      # Stop relay daemon
 domscribe init      # Setup wizard (agent + framework configuration)
 domscribe mcp       # Run as MCP server via stdio
+domscribe telemetry # Show or change usage telemetry (status, show, on, off)
 ```
 
 For use in agent MCP configuration, the standalone `domscribe-mcp` binary runs the MCP server directly over stdio without the HTTP/WebSocket relay.
@@ -52,6 +53,10 @@ The relay broadcasts events over WebSocket to keep connected overlay instances i
 | `CONTEXT_REQUEST` / `CONTEXT_RESPONSE`      | Bidirectional runtime context queries |
 
 `CONTEXT_REQUEST` / `CONTEXT_RESPONSE` are used when an agent requests live component props or state from the browser — the relay forwards the request to the overlay, which queries the runtime and sends the response back through the same WebSocket connection.
+
+## Telemetry
+
+The relay listens on your machine only by default. From version 0.9.0 it also sends an anonymous usage report, at most once a week, starting 7 days after a notice is shown. Run `domscribe telemetry off` to turn it off. See [TELEMETRY.md](https://github.com/patchorbit/domscribe/blob/main/TELEMETRY.md) for every field and the other ways to turn it off.
 
 ## Links
 
