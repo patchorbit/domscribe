@@ -39,7 +39,7 @@ An install is one user account on one machine. One person with two laptops count
 ## When it is sent
 
 - Domscribe prints a notice once per machine, in the terminal that starts the dev server. The overlay shows it once too. `domscribe init` also prints it.
-- Nothing is sent until 7 days after the notice was first shown.
+- Usage is counted on your machine from the start, before the notice. Nothing leaves your machine until 7 days after the notice was first shown. The first report includes everything counted until then. `npx domscribe telemetry off` deletes what was counted.
 - After that, at most one report a week is sent, by the Domscribe relay on your machine. Nothing is sent from your browser or your app.
 - Nothing is sent when CI is detected.
 - One HTTPS request, with a 2-second timeout. There are no retries, and no error is shown if it fails.
@@ -52,15 +52,20 @@ Any one of these is enough, and "off" always wins:
 - Set `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`.
 - Set `"telemetry": false` in `domscribe.config.json`. This applies to everyone on the project. The file must be in the app's folder or a parent folder; a config elsewhere, such as a sibling folder that points to the app with `appRoot`, is not used for this.
 
-When Domscribe sees `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, it stops sending on that machine for 7 days. This covers a relay that was started without it. The project setting stops counting and sending for that project only.
+When Domscribe sees `DOMSCRIBE_TELEMETRY=0` or `DO_NOT_TRACK=1`, it stops sending on that machine for at least 7 days after it last saw it. This covers a relay that was started without it. No notice is shown in that time. A dev server or relay that keeps running does not always renew the 7 days, so keep the variable set everywhere, or run `npx domscribe telemetry off`, which is permanent.
 
-Turning it off deletes unsent data. Nothing is sent, not even an opt-out event.
+The project setting stops counting and sending for that project only.
+
+`npx domscribe telemetry off`, or **Turn off** on the overlay's notice, also deletes unsent data. The variables and the project setting keep what was already counted, and it can be sent if you remove them. Turning telemetry off never sends anything, not even an opt-out event.
+
+Settings are kept in `~/.config/domscribe`, or in `%APPDATA%\domscribe` on Windows. If `XDG_CONFIG_HOME` is set, they are in the `domscribe` folder there instead. Programs with different values have separate settings, notices and weekly reports, so run `telemetry off` with each value.
+
 If Domscribe cannot read or write its telemetry state, telemetry is off.
 
 Other commands:
 
 - `npx domscribe telemetry status` says whether it is on, and why.
-- `npx domscribe telemetry show` prints the exact JSON that would be sent.
+- `npx domscribe telemetry show` prints the exact JSON that would be sent. It uses the version of the CLI you run, and `npx` may pick another version than your project uses. So name your project's version, for example `npx domscribe@0.9.0 telemetry show`.
 - `npx domscribe telemetry on` only reverses `off`. It does not override the other settings.
 
 ## Where it goes and how long it is kept

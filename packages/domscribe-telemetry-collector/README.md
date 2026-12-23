@@ -138,6 +138,15 @@ aws dynamodb query --table-name "$TABLE" \
 
 The current week and month are included and still growing.
 
+## Change the report format (maintainers)
+
+The collector must keep accepting every report version that a released client sends. Today it accepts only `schema: 1`. When you add a new version:
+
+1. Accept the new version next to the old ones. Do not replace the old schema.
+2. Deploy the collector before you release the client.
+
+Clients mark the week as reported before they send, and never retry. So every report that the collector rejects is lost.
+
 ## Tear down (maintainers)
 
 Deleting the stack stops collection and removes everything except the table:

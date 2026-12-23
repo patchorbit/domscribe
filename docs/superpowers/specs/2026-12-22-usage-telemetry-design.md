@@ -44,6 +44,8 @@ Printed once per machine, in the terminal that starts the dev server:
             Details:             https://domscribe.com/telemetry
 ```
 
+"Nothing has been sent yet" is left out if a report was already sent. _(clarified)_
+
 The overlay shows the same message once, with **OK** and **Turn off** buttons. `domscribe init` prints it too.
 
 **Nothing is sent for 7 days after the notice is first shown.** This gives people time to opt out, and keeps short-lived containers out of the count. The notice counts as shown only when printed to an interactive terminal or rendered in the overlay. An MCP-only session never prints it and never starts the clock.
@@ -57,9 +59,9 @@ Any one of these is enough, and "off" always wins:
 - `"telemetry": false` in `domscribe.config.json` (everyone on the project)
 - CI is detected
 
-The relay can outlive the terminal that started it. So when any Domscribe process sees an environment off switch, sending stops on that machine for 7 days, even if an older relay started without it. The project setting stops counting and sending for that project only. _(clarified)_
+The relay can outlive the terminal that started it. So when any Domscribe process sees an environment off switch, sending stops on that machine for at least 7 days, even if an older relay started without it, and no notice is shown in that time. The project setting stops counting and sending for that project only. _(clarified)_
 
-`domscribe telemetry status` says whether it is on and why. `show` prints the pending report as the exact JSON that would be sent. `on` only reverses `off`; it does not override the other settings. Turning it off deletes unsent data and sends nothing, not even an opt-out event.
+`domscribe telemetry status` says whether it is on and why. `show` prints the pending report as the exact JSON that would be sent. `on` only reverses `off`; it does not override the other settings. `off` deletes unsent data. No way of turning it off sends anything, not even an opt-out event.
 
 ## The report
 
